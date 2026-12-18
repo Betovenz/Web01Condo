@@ -13,7 +13,8 @@ import {
   UserCircle2,
   Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { getUiLang, setUiLang, type UiLang } from '../i18n/domI18n';
 import type { UserProfile } from '../types/platform';
 
 export type NavTab =
@@ -52,6 +53,16 @@ export function Navbar({
   currentUser,
 }: NavbarProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [lang, setLang] = useState<UiLang>(() => getUiLang());
+
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      const next = (e as CustomEvent<UiLang>).detail;
+      if (next) setLang(next);
+    };
+    window.addEventListener('condohub-lang-change', onChange);
+    return () => window.removeEventListener('condohub-lang-change', onChange);
+  }, []);
 
   const handleSelectTab = (tab: NavTab) => {
     onChangeTab(tab);
@@ -230,8 +241,24 @@ export function Navbar({
             )}
           </nav>
 
-          {/* Right Actions: Auth & Post */}
+          {/* Right Actions: Language Toggle, Auth & Post */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setUiLang('th')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${lang === 'th' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                TH
+              </button>
+              <button
+                type="button"
+                onClick={() => setUiLang('en')}
+                className={`rounded-lg px-2 py-1 transition cursor-pointer ${lang === 'en' ? 'bg-teal-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                ENG
+              </button>
+            </div>
             <button
               type="button"
               onClick={onOpenAuthModal}

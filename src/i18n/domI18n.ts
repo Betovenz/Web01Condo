@@ -100,6 +100,14 @@ const DICT: Record<string, string> = {
   'ผู้รับผลประโยชน์ (รอส่งมอบ)': 'Beneficiary (Pending)',
   'ราคาดีลที่ตกลง': 'Agreed Deal Price',
   'ยอดชำระเข้าบัญชีกลาง': 'Escrow Amount',
+  '10:00 น.': '10:00',
+  '11:30 น.': '11:30',
+  '14:00 น.': '14:00',
+  '16:00 น.': '16:00',
+  '18:00 น.': '18:00',
+  'เงินที่ชำระจะถูกพักไว้ในบัญชีกลาง CondoHub Escrow เพื่อความปลอดภัยของทั้งสองฝ่าย': 'Payments are held securely in CondoHub Escrow for both parties’ protection.',
+  'ผู้ขาย/ผู้ให้เช่าจะได้รับเงินเมื่อผู้ซื้อ/ผู้เช่าตรวจรับห้องและกดยืนยันในระบบ': 'The seller/landlord receives funds once the buyer/tenant inspects and confirms.',
+  'หากห้องไม่ตรงตามประกาศหรือเกิดข้อพิพาท สามารถกดร้องเรียนเพื่อให้แอดมินพิจารณาคืนเงินได้': 'If the unit does not match the listing or a dispute arises, you may file a claim for admin refund review.',
 };
 
 const PLACEHOLDER_DICT: Record<string, string> = {

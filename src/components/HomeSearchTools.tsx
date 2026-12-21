@@ -1,5 +1,5 @@
-import { ArrowRight, Calculator, Check, ChevronLeft, ChevronRight, MapPin, TrainFront } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { ArrowRight, Calculator, Check, ChevronRight, MapPin, TrainFront } from 'lucide-react';
+import { useId, useState } from 'react';
 import { translate, useT, useUiLang, type UiLang } from '../i18n/language';
 import { formatBaht } from '../utils/format';
 import { TRANSIT_LINES, type TransitLine } from '../data/transit';
@@ -32,47 +32,76 @@ export function TransitLinePicker({ id, onStation, selectedStation, language, mo
   const uniqueId = useId();
   const stationsId = id ?? uniqueId;
   const [line, setLine] = useState<TransitLine>(TRANSIT_LINES[0]);
-  const lineTrack = useRef<HTMLDivElement>(null);
-  const stationTrack = useRef<HTMLDivElement>(null);
-  const [stationIndex, setStationIndex] = useState(0);
-  const lineIndex = TRANSIT_LINES.findIndex(option => option.id === line.id);
-
-  function scrollToItem(track: HTMLDivElement | null, index: number) {
-    const item = track?.children[index];
-    if (!track || !item || track.scrollWidth <= track.clientWidth) return;
-    const left = item.getBoundingClientRect().left - (track.firstElementChild?.getBoundingClientRect().left ?? 0);
-    track.scrollTo({ left, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }
 
   function selectLine(next: TransitLine) {
     if (line.id === next.id) return;
     setLine(next);
-    setStationIndex(0);
-    scrollToItem(lineTrack.current, TRANSIT_LINES.indexOf(next));
   }
-
-  function moveStation(direction: number) {
-    const next = stationIndex + direction;
-    if (next >= 0 && next < line.stations.length) scrollToItem(stationTrack.current, next);
-  }
-
-  const switchButton = 'grid size-11 shrink-0 place-items-center rounded-full border border-slate-300 bg-white text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-700 aria-disabled:cursor-default aria-disabled:opacity-45';
 
   return (
     <div className="min-w-0">
-      {mobileCarousel && <div className="mb-1.5 flex items-center justify-between gap-2 sm:hidden">
-        <p className="text-sm font-bold text-slate-800">{t('สายรถไฟฟ้า')}</p>
-        <div className="flex gap-1">
-          <button type="button" aria-label={t('สายก่อนหน้า')} aria-controls={`${stationsId}-lines`} aria-disabled={lineIndex === 0} className={switchButton} onClick={() => { if (lineIndex > 0) selectLine(TRANSIT_LINES[lineIndex - 1]); }}><ChevronLeft size={18} aria-hidden="true" /></button>
-          <button type="button" aria-label={t('สายถัดไป')} aria-controls={`${stationsId}-lines`} aria-disabled={lineIndex === TRANSIT_LINES.length - 1} className={switchButton} onClick={() => { if (lineIndex < TRANSIT_LINES.length - 1) selectLine(TRANSIT_LINES[lineIndex + 1]); }}><ChevronRight size={18} aria-hidden="true" /></button>
+      {mobileCarousel && (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white sm:hidden">
+          <div role="group" aria-label={t('สายรถไฟฟ้า')} className="flex overflow-x-auto border-b border-slate-200 bg-slate-50/70">
+            {TRANSIT_LINES.map((option) => {
+              const active = option.id === line.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectLine(option)}
+                  style={active ? { borderBottomColor: option.color, color: option.color } : undefined}
+                  className={`shrink-0 border-b-2 px-3.5 py-2.5 text-xs font-bold transition cursor-pointer ${
+                    active ? 'bg-white' : 'border-transparent text-slate-500'
+                  }`}
+                >
+                  {t(option.label)}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="max-h-64 overflow-y-auto p-3.5">
+            <div className="relative space-y-1 pl-5">
+              <div
+                aria-hidden="true"
+                className="absolute left-[7px] top-2.5 bottom-2.5 w-1 rounded-full"
+                style={{ backgroundColor: line.color }}
+              />
+              {line.stations.map((station) => {
+                const active = selectedStation === station;
+                return (
+                  <button
+                    key={station}
+                    type="button"
+                    aria-pressed={selectedStation === undefined ? undefined : active}
+                    onClick={() => onStation(station)}
+                    className={`relative flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                      active ? 'bg-brand-50 text-brand-900' : 'text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[18px] h-3.5 w-3.5 rounded-full border-2 bg-white"
+                      style={{ borderColor: line.color, backgroundColor: active ? line.color : '#ffffff' }}
+                    />
+                    <span>{t(station)}</span>
+                    <span className="text-[10px] font-bold text-brand-700">{t('ดูห้อง')}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
-      </div>}
+      )}
+
+      <div className={mobileCarousel ? 'hidden sm:block' : undefined}>
       <div
         id={`${stationsId}-lines`}
-        ref={lineTrack}
         role="group"
         aria-label={t('สายรถไฟฟ้า')}
-        className={`rail-logo-grid${mobileCarousel ? ' rail-logo-grid--mobile-carousel' : ''}`}
+        className="rail-logo-grid"
       >
         {TRANSIT_LINES.map((option) => (
           <TransitLogoButton
@@ -89,20 +118,10 @@ export function TransitLinePicker({ id, onStation, selectedStation, language, mo
 
       <div id={stationsId} role="group" aria-labelledby={`${stationsId}-heading ${stationsId}-${line.id}`} className="mt-2 rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-3">
         <div className="mb-1.5 flex items-center justify-between gap-2 px-1 text-sm">
-          <div><p id={`${stationsId}-heading`} className="font-bold text-slate-800">{t('เลือกสถานี')}</p>
-          {mobileCarousel && <span aria-hidden="true" className="block font-medium text-slate-600 sm:hidden">{t(line.label)}</span>}</div>
-          {mobileCarousel && <div className="flex items-center gap-1 sm:hidden">
-            <button type="button" aria-label={t('สถานีก่อนหน้า')} aria-controls={`${stationsId}-list`} aria-disabled={stationIndex === 0} className={switchButton} onClick={() => moveStation(-1)}><ChevronLeft size={18} aria-hidden="true" /></button>
-            <span className="min-w-8 text-center text-xs font-semibold text-slate-600 tabular-nums" aria-live="polite">{stationIndex + 1}/{line.stations.length}</span>
-            <button type="button" aria-label={t('สถานีถัดไป')} aria-controls={`${stationsId}-list`} aria-disabled={stationIndex === line.stations.length - 1} className={switchButton} onClick={() => moveStation(1)}><ChevronRight size={18} aria-hidden="true" /></button>
-          </div>}
+          <div><p id={`${stationsId}-heading`} className="font-bold text-slate-800">{t('เลือกสถานี')}</p></div>
         </div>
-        <div key={line.id} id={`${stationsId}-list`} ref={stationTrack}
-          className={`grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2 lg:grid-cols-4 ${mobileCarousel ? 'rail-stations--mobile-carousel' : ''}`}
-          onScroll={mobileCarousel ? event => {
-            const track = event.currentTarget;
-            if (track.clientWidth) setStationIndex(Math.min(line.stations.length - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth))));
-          } : undefined}
+        <div key={line.id} id={`${stationsId}-list`}
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2 lg:grid-cols-4"
         >
         {line.stations.map((station) => (
           <button
@@ -118,6 +137,7 @@ export function TransitLinePicker({ id, onStation, selectedStation, language, mo
           </button>
         ))}
         </div>
+      </div>
       </div>
     </div>
   );

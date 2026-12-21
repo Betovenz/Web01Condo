@@ -59,6 +59,11 @@ if (pathname === '/typography-preview') {
   void import('./components/MobileHeroSearchPreview').then(({ MobileHeroSearchPreview }) => {
     root.render(<StrictMode><MobileHeroSearchPreview /></StrictMode>)
   })
+} else if (pathname === '/mobile-transit-designs') {
+  initLanguage()
+  void import('./components/MobileTransitDesignPreview').then(({ MobileTransitDesignPreview }) => {
+    root.render(<StrictMode><MobileTransitDesignPreview /></StrictMode>)
+  })
 } else {
   initLanguage()
   root.render(<StrictMode><App /></StrictMode>)

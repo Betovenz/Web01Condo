@@ -117,7 +117,7 @@ function getRouteMode(pathname: string): 'visitor' | 'common' | 'pro' | 'premium
   if (lower.startsWith('/premium')) return 'premium';
   if (lower.startsWith('/pro')) return 'pro';
   if (lower.startsWith('/common')) return 'common';
-  return 'visitor';
+  return 'premium';
 }
 
 function createUserForRoute(mode: 'visitor' | 'common' | 'pro' | 'premium' | 'admin'): UserProfile | null {
@@ -1337,7 +1337,7 @@ export function App() {
         />
       )}
 
-      <div className={`mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 ${activeTab === 'chat' ? 'py-3' : activeTab === 'browse' ? 'pb-8 pt-5 sm:pt-8' : 'py-8'} ${useListingTypography ? 'listing-typography typography-card-refined' : ''}`}>
+      <div className={`mx-auto w-full max-w-7xl flex-1 ${activeTab === 'chat' ? 'px-0 py-0 sm:px-6 sm:py-3 lg:px-8' : activeTab === 'browse' ? 'px-4 pb-8 pt-5 sm:px-6 sm:pt-8 lg:px-8' : 'px-4 py-8 sm:px-6 lg:px-8'} ${useListingTypography ? 'listing-typography typography-card-refined' : ''}`}>
         {activeTab === 'home' && (
           <HomeLandingView
             listings={applyEnrichmentAndSort(allListings, { filter: false })}

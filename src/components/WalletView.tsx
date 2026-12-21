@@ -62,6 +62,16 @@ export function WalletView({
   const [pinnedTop, setPinnedTop] = useState<number | null>(null);
   const availableAmountRef = useRef<HTMLParagraphElement>(null);
   const creditAmountRef = useRef<HTMLParagraphElement>(null);
+  const withdrawFormRef = useRef<HTMLDivElement>(null);
+
+  const openWithdrawSection = () => {
+    setActiveTab('withdraw');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        withdrawFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  };
 
   const balances = getWithdrawalBalances(escrowTxs, withdrawRequests);
   const heldTotal = escrowTxs.filter((tx) => tx.status === 'held').reduce((sum, tx) => sum + tx.amount, 0);
@@ -154,7 +164,7 @@ export function WalletView({
           <h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base"><Wallet size={16} className="shrink-0" aria-hidden="true" />{t("ยอดพร้อมถอน")}</h2>
           <p ref={availableAmountRef} className="mt-2 wrap-anywhere text-xl font-bold tabular-nums sm:text-3xl">{availableAmount}</p>
           <p className="listing-secondary mt-1 text-brand-100">{t("ยอดสุทธิหลังหักค่าธรรมเนียมและยอดคำขอถอน")}</p>
-          <button type="button" onClick={() => setActiveTab('withdraw')} className="mt-3 min-h-11 rounded-xl bg-white px-2 py-2 text-sm font-bold text-brand-950 hover:bg-brand-50 sm:px-4">{t("ไปหน้าถอนเงิน")}</button>
+          <button type="button" onClick={openWithdrawSection} className="mt-3 min-h-11 rounded-xl bg-white px-2 py-2 text-sm font-bold text-brand-950 hover:bg-brand-50 sm:px-4">{t("ไปหน้าถอนเงิน")}</button>
         </div>
         <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-5 md:order-last">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base"><Coins size={16} className="shrink-0 text-indigo-700" aria-hidden="true" />{t("เครดิตโฆษณา")}</h2>
@@ -212,7 +222,7 @@ export function WalletView({
         <button
           type="button"
           aria-pressed={activeTab === 'withdraw'}
-          onClick={() => setActiveTab('withdraw')}
+          onClick={openWithdrawSection}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition cursor-pointer sm:text-sm ${
             activeTab === 'withdraw'
               ? 'bg-brand-600 text-white shadow-xs'
@@ -396,7 +406,7 @@ export function WalletView({
       {activeTab === 'withdraw' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Withdraw Form */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
+          <div ref={withdrawFormRef} className="scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <ArrowDownToLine className="h-5 w-5 text-emerald-600" />
               {t("ถอนเงินดีลเข้าบัญชีธนาคาร")}

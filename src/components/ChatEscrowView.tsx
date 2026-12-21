@@ -1,14 +1,19 @@
 import { contentLanguage, useT } from '../i18n/language';
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   HandCoins,
+  Image,
   PanelLeftClose,
   PanelLeftOpen,
   Send,
   ShieldCheck,
+  Smile,
   Tag,
+  Video,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ChatThread, EscrowTransaction } from '../types/platform';
@@ -48,11 +53,11 @@ export function ChatEscrowView({
   const frameRef = useRef<HTMLDivElement>(null);
   const threadListId = useId();
   const messagesRef = useRef<HTMLDivElement>(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 640 : false
-  );
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [mobileScreen, setMobileScreen] = useState<'list' | 'room'>('list');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showOfferModal, setShowOfferModal] = useState(false);
+  const [showStickerPicker, setShowStickerPicker] = useState(false);
   const [modalDoc, setModalDoc] = useState<{
     mode: 'contract' | 'receipt';
     offerAmount: number;
@@ -186,13 +191,15 @@ export function ChatEscrowView({
   );
 
   return (
-    <div ref={frameRef} className="seller-chat listing-typography flex min-w-0 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
+    <div ref={frameRef} className="seller-chat listing-typography flex min-w-0 overflow-hidden bg-white sm:rounded-2xl sm:border sm:border-slate-300 sm:shadow-sm">
       <aside
         aria-label={t('รายชื่อแชท')}
-        className={`flex min-h-0 shrink-0 flex-col border-r border-slate-200 bg-slate-50/70 ${isSidebarCollapsed ? 'w-13 sm:w-16' : 'w-[36%] max-w-32 sm:max-w-52 lg:max-w-64'}`}
+        className={`min-h-0 shrink-0 flex-col border-slate-200 bg-slate-50/70 sm:flex sm:border-r ${
+          mobileScreen === 'list' ? 'flex w-full' : 'hidden'
+        } ${isSidebarCollapsed ? 'sm:w-16' : 'sm:w-[36%] sm:max-w-52 lg:max-w-64'}`}
       >
-        <div className={`flex min-h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-1 py-1 sm:px-2 ${isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
-          {!isSidebarCollapsed && <h2 className="min-w-0 text-xs font-bold text-slate-900 sm:pl-1 sm:text-sm">{t('รายชื่อแชท')}</h2>}
+        <div className={`flex min-h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3 py-2 sm:px-2 ${isSidebarCollapsed ? 'sm:justify-center' : 'justify-between'}`}>
+          <h2 className={`min-w-0 text-sm font-bold text-slate-900 sm:pl-1 ${isSidebarCollapsed ? 'sm:hidden' : ''}`}>{t('รายชื่อแชท')}</h2>
           <button
             type="button"
             onClick={() => setIsSidebarCollapsed(value => !value)}
@@ -200,35 +207,44 @@ export function ChatEscrowView({
             aria-label={isSidebarCollapsed ? t('ขยายแถบรายชื่อแชท') : t('ย่อแถบรายชื่อแชท')}
             aria-expanded={!isSidebarCollapsed}
             aria-controls={threadListId}
-            className="grid size-11 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800"
+            className="hidden size-11 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800 sm:grid"
           >
             {isSidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
           </button>
         </div>
 
-        <ul id={threadListId} className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain">
+        <ul id={threadListId} className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain bg-white sm:bg-transparent">
           {threads.map((thread) => {
             const isActive = thread.id === activeThread?.id;
             const description = `${thread.buyerName} · ${thread.listingProject}`;
             const initial = Array.from(thread.buyerName.trim().replace(/^คุณ\s*/, ''))[0] || '?';
+            const lastMsg = thread.messages[thread.messages.length - 1];
             return (
               <li key={thread.id}>
                 <button
                   type="button"
-                  onClick={() => onSelectThread(thread.id)}
+                  onClick={() => {
+                    onSelectThread(thread.id);
+                    setMobileScreen('room');
+                  }}
                   title={description}
                   aria-label={thread.unreadCount ? description + ' · ' + t('ยังไม่ได้อ่าน {count} ข้อความ', { count: thread.unreadCount }) : description}
                   aria-pressed={isActive}
-                  className={`relative flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 border-l-2 p-1.5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800 sm:flex-row ${isSidebarCollapsed ? 'sm:p-2' : 'sm:justify-start sm:gap-2 sm:px-2.5 sm:py-3'} ${isActive ? 'border-brand-700 bg-brand-50' : 'border-transparent hover:bg-slate-100'}`}
+                  className={`relative flex min-h-14 w-full min-w-0 items-center gap-3 border-l-2 px-3 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800 cursor-pointer ${isSidebarCollapsed ? 'sm:justify-center sm:p-2' : 'sm:gap-2 sm:px-2.5 sm:py-3'} ${isActive ? 'border-brand-700 bg-brand-50' : 'border-transparent hover:bg-slate-100'}`}
                 >
-                  <span aria-hidden="true" className={`relative grid size-8 shrink-0 place-items-center rounded-xl text-sm font-extrabold ${isActive ? 'bg-brand-700 text-white' : 'bg-brand-100 text-brand-900'}`}>
+                  <span aria-hidden="true" className={`relative grid size-10 shrink-0 place-items-center rounded-xl text-sm font-extrabold sm:size-8 ${isActive ? 'bg-brand-700 text-white' : 'bg-brand-100 text-brand-900'}`}>
                     {initial}
                     {thread.unreadCount > 0 && <span className="absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-0.5 text-[9px] text-white">{thread.unreadCount}</span>}
                   </span>
-                  {!isSidebarCollapsed && <span className="grid min-w-0 w-full gap-0.5 text-center sm:text-left">
-                    <span lang={contentLanguage(thread.buyerName)} className="text-xs font-bold text-slate-950 wrap-break-word">{thread.buyerName}</span>
-                    <span lang={contentLanguage(thread.listingProject)} className="text-[11px] text-slate-600 wrap-break-word">{thread.listingProject}</span>
-                  </span>}
+                  <span className={`grid min-w-0 flex-1 gap-0.5 text-left ${isSidebarCollapsed ? 'sm:hidden' : ''}`}>
+                    <span className="flex items-center justify-between gap-2">
+                      <span lang={contentLanguage(thread.buyerName)} className="truncate text-xs font-bold text-slate-950">{thread.buyerName}</span>
+                      {lastMsg?.timestamp && <span className="shrink-0 text-[10px] text-slate-400 sm:hidden">{lastMsg.timestamp}</span>}
+                    </span>
+                    <span lang={contentLanguage(thread.listingProject)} className="truncate text-[11px] font-medium text-brand-800 sm:text-slate-600">{thread.listingProject}</span>
+                    {lastMsg?.text && <span className="truncate text-[11px] text-slate-500 sm:hidden">{lastMsg.text}</span>}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 sm:hidden" aria-hidden="true" />
                 </button>
               </li>
             );
@@ -238,14 +254,22 @@ export function ChatEscrowView({
 
       {/* Right: Active Chat Room + Escrow Bar */}
       {activeThread ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className={`min-h-0 min-w-0 flex-1 flex-col sm:flex ${mobileScreen === 'room' ? 'flex' : 'hidden'}`}>
           {/* Chat Header + Condo Card Summary */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-2 py-2 sm:px-5 sm:py-3">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-2.5 py-2 sm:gap-3 sm:px-5 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileScreen('list')}
+                aria-label={t('กลับไปรายชื่อแชท')}
+                className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-700 hover:bg-slate-200/70 cursor-pointer sm:hidden"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
               <img
                 src={activeThread.listingImage}
                 alt=""
-                className="hidden h-11 w-14 shrink-0 rounded-xl object-cover sm:block"
+                className="h-10 w-12 shrink-0 rounded-xl object-cover sm:h-11 sm:w-14"
               />
               <div className="min-w-0">
                 <h2 lang={contentLanguage(activeThread.buyerName)} className="text-sm font-bold text-slate-900 wrap-anywhere sm:text-base">
@@ -290,24 +314,38 @@ export function ChatEscrowView({
               }
 
               const isMe = msg.sender === 'seller';
+              const senderInitial = Array.from(msg.senderName.trim().replace(/^คุณ\s*/, ''))[0] || '?';
               return (
                 <div
                   key={msg.id}
-                  className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                  className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}
                 >
+                  {!isMe && (
+                    <span
+                      aria-hidden="true"
+                      className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700"
+                    >
+                      {senderInitial}
+                    </span>
+                  )}
                   <div
-                    className={`min-w-0 max-w-[94%] rounded-2xl px-3 py-2.5 text-sm wrap-anywhere shadow-xs sm:max-w-[85%] sm:px-4 ${
+                    className={`min-w-0 ${msg.offerAmount ? 'max-w-[85%] sm:max-w-[74%]' : 'max-w-[76%] sm:max-w-[68%]'} rounded-2xl px-3.5 py-2.5 text-sm wrap-anywhere shadow-xs sm:px-4 ${
                       isMe
-                        ? 'bg-brand-600 text-white'
-                        : 'border border-slate-200 bg-white text-slate-800'
+                        ? 'rounded-br-sm bg-brand-600 text-white'
+                        : 'rounded-bl-sm border border-slate-200 bg-white text-slate-800'
                     }`}
                   >
                     <p
-                      className={`text-[10px] font-bold ${
-                        isMe ? 'text-brand-100' : 'text-slate-600'
+                      className={`flex items-center gap-1.5 text-[10px] font-bold ${
+                        isMe ? 'justify-end text-brand-100' : 'text-slate-500'
                       }`}
                     >
-                      {msg.senderName} · {msg.timestamp}
+                      <span>{isMe ? t('คุณ') : msg.senderName}</span>
+                      {!isMe && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">
+                          {t('ลูกค้า')}
+                        </span>
+                      )}
                     </p>
                     <p className="mt-1 leading-relaxed">{msg.text}</p>
                     {msg.offerAmount && (
@@ -327,6 +365,13 @@ export function ChatEscrowView({
                         }
                       />
                     )}
+                    <p
+                      className={`mt-1 text-[10px] ${
+                        isMe ? 'text-right text-brand-100/90' : 'text-left text-slate-400'
+                      }`}
+                    >
+                      {msg.timestamp}
+                    </p>
                   </div>
                 </div>
               );
@@ -334,30 +379,108 @@ export function ChatEscrowView({
           </div>
 
           {/* Message Input */}
-          <form
-            onSubmit={handleSend}
-            className="flex shrink-0 items-center gap-1.5 border-t border-slate-200 bg-white px-2 py-2 sm:gap-2 sm:px-5"
-          >
-            <input
-              type="text"
-              aria-label={t("ข้อความแชท")}
-              value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
-              placeholder={t("พิมพ์ข้อความ...")}
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-400 bg-slate-50 px-3 py-2.5 text-base text-slate-900 focus:bg-white focus-visible:outline-2 focus-visible:outline-brand-800 sm:px-4"
-            />
-            <button
-              type="submit"
-              aria-label={t("ส่งข้อความ")}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-brand-800 cursor-pointer sm:px-4"
+          <div className="relative shrink-0 border-t border-slate-200 bg-white px-2 py-1.5 sm:px-4 sm:py-2">
+            {showStickerPicker && (
+              <div className="absolute bottom-full left-2 right-2 z-20 mb-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xl sm:left-4 sm:right-auto sm:w-72">
+                <div className="mb-1.5 flex items-center justify-between px-1">
+                  <span className="text-[11px] font-bold text-slate-600">{t('สติ๊กเกอร์ (ตัวอย่าง)')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowStickerPicker(false)}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {t('ปิด')}
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    '👍 สนใจครับ',
+                    '🏠 นัดดูห้องได้',
+                    '✨ ห้องสวยมาก',
+                    '📍 ขอพิกัดหน่อย',
+                    '🤝 ตกลงตามนี้',
+                    '🙏 ขอบคุณครับ',
+                  ].map((sticker) => (
+                    <button
+                      key={sticker}
+                      type="button"
+                      onClick={() => {
+                        onSendMessage(activeThread.id, sticker);
+                        setShowStickerPicker(false);
+                      }}
+                      className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 text-center text-[11px] font-semibold text-slate-800 hover:border-brand-200 hover:bg-brand-50 cursor-pointer"
+                    >
+                      {sticker}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSend}
+              className="flex items-center gap-1 sm:gap-1.5"
             >
-              <Send className="h-4 w-4" />
-              <span className="hidden sm:inline">{t("ส่ง")}</span>
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStickerPicker(false);
+                  onSendMessage(activeThread.id, '📷 [แนบรูปภาพห้องตัวอย่าง]');
+                }}
+                title={t('แนบรูปภาพ')}
+                aria-label={t('แนบรูปภาพ')}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-brand-700 cursor-pointer"
+              >
+                <Image className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStickerPicker(false);
+                  onSendMessage(activeThread.id, '🎬 [แนบวิดีโอพาชมห้อง]');
+                }}
+                title={t('แนบวิดีโอ')}
+                aria-label={t('แนบวิดีโอ')}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-brand-700 cursor-pointer"
+              >
+                <Video className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStickerPicker((prev) => !prev)}
+                title={t('สติ๊กเกอร์')}
+                aria-label={t('สติ๊กเกอร์')}
+                aria-expanded={showStickerPicker}
+                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition cursor-pointer ${
+                  showStickerPicker
+                    ? 'bg-brand-100 text-brand-700'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-brand-700'
+                }`}
+              >
+                <Smile className="h-4 w-4" />
+              </button>
+
+              <input
+                type="text"
+                aria-label={t("ข้อความแชท")}
+                value={messageText}
+                onChange={(e) => setMessageText(e.target.value)}
+                placeholder={t("พิมพ์ข้อความ...")}
+                className="h-9 min-w-0 flex-1 rounded-full border border-slate-300 bg-slate-50 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label={t("ส่งข้อความ")}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-700 text-sm font-bold text-white hover:bg-brand-800 cursor-pointer sm:w-auto sm:px-4"
+              >
+                <Send className="h-4 w-4" />
+                <span className="hidden sm:inline">{t("ส่ง")}</span>
+              </button>
+            </form>
+          </div>
         </div>
       ) : (
-        <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+        <div className={`flex-1 items-center justify-center text-sm text-slate-500 sm:flex ${mobileScreen === 'room' ? 'flex' : 'hidden'}`}>
           {t("ยังไม่มีห้องแชท กด \"ทักแชทผู้ลงประกาศ\" จากหน้าคอนโดได้เลย")}
         </div>
       )}

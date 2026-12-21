@@ -29,6 +29,11 @@ if (pathname === '/typography-preview') {
   void import('./components/HeroSearchPreview').then(({ HeroSearchPreview }) => {
     root.render(<StrictMode><HeroSearchPreview /></StrictMode>)
   })
+} else if (pathname === '/mobile-chat-designs') {
+  initLanguage()
+  void import('./components/MobileChatDesignPreview').then(({ MobileChatDesignPreview }) => {
+    root.render(<StrictMode><MobileChatDesignPreview /></StrictMode>)
+  })
 } else {
   initLanguage()
   root.render(<StrictMode><App /></StrictMode>)

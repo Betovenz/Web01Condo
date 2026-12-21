@@ -101,6 +101,12 @@
 }
 
 .seller-chat {
-  height: min(46rem, calc(100dvh - var(--chat-header-height, 4rem) - var(--chat-nav-height, 0px) - 1.5rem));
+  height: calc(100dvh - var(--chat-header-height, 4rem) - var(--chat-nav-height, 0px));
   min-height: 16rem;
+}
+
+@media (min-width: 40rem) {
+  .seller-chat {
+    height: min(46rem, calc(100dvh - var(--chat-header-height, 4rem) - var(--chat-nav-height, 0px) - 1.5rem));
+  }
 }

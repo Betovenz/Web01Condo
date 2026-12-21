@@ -22,7 +22,7 @@ function DemoAccountOptions({ activePath, onSelect }: {
   return (
     <div className="grid grid-cols-2 gap-2">
       {demoRoutes.map(({ label, path }) => {
-        const active = current === path.toLowerCase();
+        const active = current === path.toLowerCase() || (current === '' && path === '/Premium');
         return (
           <button
             key={path}

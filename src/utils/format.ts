@@ -1,8 +1,9 @@
 import type { CondoListing, ListingType } from '../types/condo';
+import { getUiLang, translate } from '../i18n/language';
 
 export function formatPrice(price: number, type: ListingType): string {
   const formatted = new Intl.NumberFormat('th-TH').format(price);
-  return type === 'rent' ? `฿${formatted} / เดือน` : `฿${formatted}`;
+  return type === 'rent' ? `฿${formatted} ${translate(getUiLang(), '/ เดือน')}` : `฿${formatted}`;
 }
 
 export function formatBaht(amount: number): string {
@@ -10,13 +11,17 @@ export function formatBaht(amount: number): string {
 }
 
 export function formatBedrooms(bedrooms: number): string {
+  if (getUiLang() === 'en') {
+    if (bedrooms === 0) return 'Studio';
+    return `${bedrooms} ${bedrooms === 1 ? 'bedroom' : 'bedrooms'}`;
+  }
   if (bedrooms === 0) return 'สตูดิโอ';
   return `${bedrooms} ห้องนอน`;
 }
 
 export function formatThaiDate(isoString: string): string {
   const date = new Date(isoString);
-  return new Intl.DateTimeFormat('th-TH', {
+  return new Intl.DateTimeFormat(getUiLang() === 'en' ? 'en-GB' : 'th-TH', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -26,6 +31,10 @@ export function formatThaiDate(isoString: string): string {
 export function formatRelativeTime(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();
   const diffHours = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60)));
+  if (getUiLang() === 'en') {
+    const time = new Intl.RelativeTimeFormat('en', { style: 'short' });
+    return diffHours < 24 ? time.format(-diffHours, 'hour') : time.format(-Math.floor(diffHours / 24), 'day');
+  }
   if (diffHours < 24) return `${diffHours} ชม. ที่แล้ว`;
   const diffDays = Math.floor(diffHours / 24);
   return `${diffDays} วันที่แล้ว`;

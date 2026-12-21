@@ -1,13 +1,35 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './listingTypography.css'
 import App from './App.tsx'
-import { initDomI18n } from './i18n/domI18n'
+import { initLanguage } from './i18n/language'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root')!)
+const pathname = window.location.pathname.replace(/\/$/, '')
 
-requestAnimationFrame(() => initDomI18n())
+if (pathname === '/typography-preview') {
+  void import('./components/TypographyPreview').then(({ TypographyPreview }) => {
+    root.render(<StrictMode><TypographyPreview /></StrictMode>)
+  })
+} else if (pathname === '/transit-designs') {
+  void import('./components/TransitDesignPreview').then(({ TransitDesignPreview }) => {
+    root.render(<StrictMode><TransitDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/category-designs') {
+  void import('./components/CategoryDesignPreview').then(({ CategoryDesignPreview }) => {
+    root.render(<StrictMode><CategoryDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/seller-designs') {
+  void import('./components/SellerDesignPreview').then(({ SellerDesignPreview }) => {
+    root.render(<StrictMode><SellerDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/hero-search-designs') {
+  initLanguage()
+  void import('./components/HeroSearchPreview').then(({ HeroSearchPreview }) => {
+    root.render(<StrictMode><HeroSearchPreview /></StrictMode>)
+  })
+} else {
+  initLanguage()
+  root.render(<StrictMode><App /></StrictMode>)
+}

@@ -1,100 +1,98 @@
-import { MapPin, Search, Sparkles } from 'lucide-react';
+import { useT } from '../i18n/language';
+import { Building2, KeyRound, LayoutGrid, MapPin, Search } from 'lucide-react';
+import { useId, useState } from 'react';
+import type { ListingType } from '../types/condo';
+import { HeroLifestyleVideo } from './HeroLifestyleVideo';
+import './HeroSearch.css';
+
+export type SearchType = ListingType | 'all';
+export type HeroSearchVariant = 0 | 1 | 2 | 3 | 4;
 
 interface HeroSearchProps {
   searchQuery: string;
-  onSearchChange: (value: string) => void;
-  listingType: 'all' | 'sale' | 'rent';
-  onTypeChange: (type: 'all' | 'sale' | 'rent') => void;
-  totalCount: number;
+  listingType: SearchType;
+  onSearch: (query: string, type: SearchType) => void;
+  variant?: HeroSearchVariant;
 }
 
-export function HeroSearch({
-  searchQuery,
-  onSearchChange,
-  listingType,
-  onTypeChange,
-  totalCount,
-}: HeroSearchProps) {
+const searchTypes = [
+  { id: 'all', label: 'ทั้งหมด', icon: LayoutGrid },
+  { id: 'sale', label: 'ซื้อ', icon: Building2 },
+  { id: 'rent', label: 'เช่า', icon: KeyRound },
+] as const;
+
+export function HeroSearch({ searchQuery, listingType, onSearch, variant = 0 }: HeroSearchProps) {
+  const t = useT();
+  const [query, setQuery] = useState(searchQuery);
+  const [type, setType] = useState(listingType);
+  const searchId = useId();
+
   return (
-    <section className="relative overflow-hidden bg-slate-950 py-12 text-white sm:py-16">
-      {/* Lifestyle + Condo Background Video */}
-      <video
-        autoPlay
-        muted
-        loop
-        playsInline
-        poster="https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1600&q=80"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-      >
-        <source
-          src="https://assets.mixkit.co/videos/25945/25945-720.mp4"
-          type="video/mp4"
-        />
-        <source
-          src="https://assets.mixkit.co/videos/15853/15853-720.mp4"
-          type="video/mp4"
-        />
-      </video>
+    <section className="home-hero listing-typography relative isolate overflow-hidden bg-brand-950 text-white" data-search-variant={variant}>
+      <HeroLifestyleVideo />
+      <div aria-hidden="true" className="home-hero-overlay absolute inset-0 -z-10" />
 
-      {/* Deep Teal Gradient Overlay (lighter so lifestyle video stands out clearly) */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-950/40 via-teal-950/35 to-emerald-950/45" />
-      <div className="pointer-events-none absolute -top-24 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-teal-500/15 blur-3xl" />
-
-      <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-teal-300/40 bg-slate-950/45 px-3.5 py-1 text-xs font-medium text-teal-100 backdrop-blur-xs">
-          <Sparkles className="h-3.5 w-3.5 text-teal-300" />
-          <span>รวมประกาศคอนโดคุณภาพ ทำเลติดรถไฟฟ้า ({totalCount} ประกาศพร้อมอยู่)</span>
+      <div className="hero-search-content mx-auto max-w-7xl px-4 pt-9 pb-17 sm:px-6 sm:pt-14 lg:px-8">
+        <div className="hero-search-heading min-w-0">
+          <h1 className="text-2xl font-bold sm:text-4xl">{t("ค้นหาคอนโดที่ใช่")}</h1>
+          <p className="listing-copy mt-2 text-slate-100">{t("ค้นหาตามชื่อโครงการ สถานีรถไฟฟ้า หรือทำเลที่คุณสนใจ")}</p>
         </div>
 
-        <h1 className="text-xl font-semibold tracking-tight text-white drop-shadow-md sm:text-2xl lg:text-[26px] lg:leading-[1.4]">
-          ค้นหาและลงประกาศ{' '}
-          <span className="text-amber-400">ขาย-เช่าคอนโด</span>
-        </h1>
-        <p className="mx-auto mt-2.5 max-w-2xl text-xs text-slate-100 drop-shadow-sm sm:text-sm">
-          เชื่อมต่อผู้ซื้อ ผู้เช่า และเจ้าของห้องโดยตรง ค้นหาง่ายตามสถานี BTS/MRT ย่านดัง และงบประมาณที่คุณต้องการ
-        </p>
-
-        {/* Search Box */}
-        <div className="mx-auto mt-8 max-w-3xl rounded-2xl bg-white p-2 shadow-2xl shadow-slate-950/50">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {/* Quick Type Tabs */}
-            <div className="flex rounded-xl bg-slate-100 p-1">
-              {(
-                [
-                  { id: 'all', label: 'ทั้งหมด' },
-                  { id: 'sale', label: 'ซื้อ-ขาย' },
-                  { id: 'rent', label: 'เช่า' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onTypeChange(tab.id)}
-                  className={`flex-1 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all cursor-pointer sm:flex-none ${
-                    listingType === tab.id
-                      ? 'bg-white text-teal-700 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+        <form
+          role="search"
+          aria-label={t("ค้นหาคอนโด")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSearch(query.trim(), type);
+          }}
+          className="hero-search-form mt-5 max-w-2xl min-w-0 rounded-2xl border border-white/20 bg-white p-3 text-slate-900 shadow-xl sm:p-4"
+        >
+          {variant === 3 && <p className="hero-form-title text-xl font-extrabold">{t('ค้นหาประกาศ')}</p>}
+          {variant !== 4 && <div role="group" aria-label={t("ประเภทประกาศ")} className="hero-search-types mb-3 grid grid-cols-3 gap-1 rounded-xl bg-brand-50 p-1">
+            {searchTypes.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={type === id}
+                onClick={() => setType(id)}
+                className={`listing-secondary hero-search-type min-h-11 rounded-lg px-2 py-1.5 font-semibold focus-visible:outline-2 focus-visible:outline-brand-800 ${type === id ? 'bg-white text-brand-800 shadow-sm' : 'text-slate-700'}`}
+              >
+                {variant !== 0 && <Icon size={15} aria-hidden="true" />}
+                {t(label)}
+              </button>
+            ))}
+          </div>}
+          <div className="hero-search-entry min-w-0">
+            {variant === 4 && <label className="hero-search-field">
+              <span>{t('ประเภทประกาศ')}</span>
+              <select value={type} onChange={event => setType(event.target.value as SearchType)}>
+                {searchTypes.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
+              </select>
+            </label>}
+            <div className="hero-search-field min-w-0">
+              <label htmlFor={searchId} className="listing-secondary block font-medium">{t("โครงการ สถานี หรือทำเล")}</label>
+              <div className="hero-search-input relative">
+                {variant !== 0 && <MapPin size={18} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-brand-700" />}
+                <input
+                  id={searchId}
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t("เช่น อโศก")}
+                  className={`listing-copy min-h-11 w-full min-w-0 rounded-xl border border-slate-400 bg-white px-3 py-2 text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-brand-700 ${variant !== 0 ? 'pl-10' : ''}`}
+                />
+              </div>
             </div>
-
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="ค้นหาชื่อโครงการ, สถานี BTS/MRT, ย่าน (เช่น อโศก, เอกมัย)..."
-                className="w-full rounded-xl bg-transparent py-2.5 pl-9 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-              />
-              <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-teal-600" />
-            </div>
+            <button type="submit" className="hero-search-submit ui-motion-action listing-copy inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 py-2 font-bold text-white hover:bg-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-800">
+              <Search aria-hidden="true" size={18} />
+              {t("ค้นหาประกาศ")}
+            </button>
           </div>
-        </div>
+          {variant === 3 && <div className="hero-search-shortcuts">
+            <p className="text-sm text-slate-700">{t('ทำเลยอดนิยม')}</p>
+            <div className="flex flex-wrap gap-2">{['อโศก', 'ทองหล่อ', 'อารีย์'].map(place => <button key={place} type="button" className="min-h-11 rounded-full border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-900 hover:border-brand-700" onClick={() => setQuery(place)}>{t(place)}</button>)}</div>
+          </div>}
+        </form>
       </div>
     </section>
   );

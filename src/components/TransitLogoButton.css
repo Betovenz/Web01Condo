@@ -1,0 +1,130 @@
+.rail-logo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem;
+  padding: .5rem;
+  border: 1px solid #dce4ed;
+  border-radius: 1.25rem;
+  background: white;
+}
+
+.rail-logo-button {
+  --rail-tint: color-mix(in srgb, var(--rail-color) 12%, white);
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 3.75rem auto;
+  align-content: start;
+  justify-items: center;
+  gap: .45rem;
+  padding: .65rem .25rem;
+  border: 1px solid transparent;
+  border-radius: .85rem;
+  color: #1e293b;
+  text-align: center;
+  cursor: pointer;
+}
+
+.rail-logo-button[aria-pressed="true"] {
+  border-color: var(--rail-color);
+  background: var(--rail-tint);
+}
+
+.rail-logo-button:focus-visible {
+  outline: 2px solid var(--color-brand-700);
+  outline-offset: 1px;
+}
+
+.rail-logo-disc {
+  position: relative;
+  display: grid;
+  width: 3.75rem;
+  height: 3.75rem;
+  place-items: center;
+  border: 1px solid var(--rail-color);
+  border-radius: .8rem;
+  background: white;
+}
+
+.rail-logo-img {
+  display: grid;
+  place-items: center;
+}
+
+.rail-logo-img img {
+  width: 2.35rem;
+  height: 2.35rem;
+  object-fit: contain;
+}
+
+.rail-logo-check {
+  position: absolute;
+  right: -.25rem;
+  bottom: -.15rem;
+  display: grid;
+  width: 1.2rem;
+  height: 1.2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-brand-800);
+  color: white;
+  box-shadow: 0 0 0 2px white;
+}
+
+.rail-logo-label {
+  max-width: 100%;
+  font-size: .8125rem;
+  font-weight: 750;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .rail-logo-grid .rail-logo-button:hover {
+    border-color: var(--rail-color);
+    background: var(--rail-tint);
+  }
+}
+
+@media (min-width: 600px) {
+  .rail-logo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1000px) {
+  .rail-logo-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+@media (width < 40rem) {
+  .rail-logo-grid--mobile-carousel {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 7rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: .5rem;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .rail-logo-grid--mobile-carousel > .rail-logo-button {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .rail-stations--mobile-carousel {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .rail-stations--mobile-carousel > button {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .rail-stations--mobile-carousel > button:focus-visible { outline-offset: -3px; }
+}

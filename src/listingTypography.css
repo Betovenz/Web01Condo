@@ -1,0 +1,136 @@
+.listing-typography,
+.typography-card-noto {
+  font-family: 'Noto Sans Thai', system-ui, sans-serif;
+}
+
+.typography-card-refined .condo-card-title {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.625;
+  letter-spacing: normal;
+}
+
+.typography-card-refined .condo-card-pricing {
+  flex-wrap: wrap;
+}
+
+.typography-card-refined .condo-card-price {
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.typography-card-refined :is(.condo-card-station, .condo-card-project, .condo-card-specs) {
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+.typography-card-refined .condo-card-station {
+  right: 2.75rem;
+  width: fit-content;
+  max-width: calc(100% - 3.5rem);
+}
+
+.typography-card-refined .condo-card-specs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.typography-card-refined :is(.condo-card-station, .condo-card-project, .condo-card-specs) .truncate {
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.typography-card-refined :is(.condo-card-badges > span, .condo-card-pricing > span, .condo-card-meta) {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.typography-card-refined .condo-card-meta {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.listing-typography { overflow-wrap: anywhere; }
+.listing-typography :is(h1, h2, h3) { letter-spacing: normal; }
+.listing-typography :is(h1, h2):not(.listing-copy) { line-height: 1.4; }
+.listing-copy { font-size: 1rem; line-height: 1.625; }
+.listing-secondary { font-size: 0.875rem; line-height: 1.375rem; }
+.listing-price { font-size: 1.25rem; line-height: 1.4; }
+
+html:has(.listing-detail-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.listing-detail-dialog,
+.listing-photo-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 1.25rem), 64rem);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto;
+}
+
+.listing-detail-dialog::backdrop { background: rgb(2 6 23 / 65%); }
+.listing-photo-dialog::backdrop { background: rgb(2 6 23 / 92%); }
+
+.money-review {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 1.25rem), 31rem);
+  max-width: none;
+  max-height: calc(100dvh - 1.25rem);
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.money-review::backdrop { background: rgb(2 6 23 / 68%); }
+html:has(.money-review[open]) { overflow: hidden; scrollbar-gutter: stable; }
+
+.seller-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100% - 1.25rem), 33rem);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto;
+  overflow: hidden;
+}
+.seller-dialog-wide { width: min(calc(100% - 1.25rem), 48rem); }
+.seller-dialog::backdrop { background: rgb(2 6 23 / 68%); }
+html:has(.seller-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+
+.listing-detail-specs > div > div {
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+.listing-detail-specs > div > p {
+  font-size: 1rem;
+  line-height: 1.625;
+}
+
+.typography-card-refined .condo-card-photo {
+  container-type: inline-size;
+}
+
+@container (max-width: 380px) {
+  .condo-card-photo:has(.condo-card-photo-actions > button) .condo-card-photo-badges { top: 3.4rem; right: .75rem; padding-right: 0; }
+  .condo-card-photo .condo-card-photo-arrow { top: 55%; }
+}
+
+@media (width < 40rem) {
+  .condo-card-photo { aspect-ratio: 16 / 9; min-height: 12rem; }
+  .condo-card-title, .condo-card-title > button { overflow-wrap: anywhere; }
+  .condo-card-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .condo-card-meta { flex-wrap: wrap; gap: .25rem .5rem; }
+}
+
+@media (min-width: 40rem) and (hover: hover) and (pointer: fine) {
+  .condo-card-photo-arrow { width: 1.75rem; height: 1.75rem; opacity: 0; }
+  .condo-card-photo:hover .condo-card-photo-arrow,
+  .condo-card-photo-arrow:focus-visible { opacity: 1; }
+}

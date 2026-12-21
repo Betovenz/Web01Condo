@@ -1,3 +1,4 @@
+import { useT } from './i18n/language';
 import {
   ArrowLeft,
   Building2,
@@ -8,7 +9,7 @@ import {
   SearchX,
   ShieldAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createListing,
   deleteListing,
@@ -32,12 +33,11 @@ import { FloatingChatWidget } from './components/FloatingChatWidget';
 import { HeroSearch } from './components/HeroSearch';
 import { HomeLandingView } from './components/HomeLandingView';
 import { MapSplitView } from './components/MapSplitView';
+import { MoneyReviewDialog, type MoneyReview } from './components/MoneyReviewDialog';
 import { Navbar, type NavTab } from './components/Navbar';
-import { PackagesAdsView } from './components/PackagesAdsView';
+import { AdsView, PackagesView } from './components/PackagesAdsView';
 import { PostCondoModal } from './components/PostCondoModal';
 import { ProfileView } from './components/ProfileView';
-import { PromoBannerSlider } from './components/PromoBannerSlider';
-import { QuickSearchModal } from './components/QuickSearchModal';
 import { SiteFooter } from './components/SiteFooter';
 import { WalletView } from './components/WalletView';
 import {
@@ -48,7 +48,6 @@ import {
   INITIAL_ESCROW_TXS,
   INITIAL_USER,
   INITIAL_WITHDRAW_REQUESTS,
-  TIER_CONFIGS,
 } from './data/platformMock';
 import type { CondoFormData, CondoListing } from './types/condo';
 import type {
@@ -61,9 +60,13 @@ import type {
   UserTier,
   WithdrawRequest,
 } from './types/platform';
+import { allocateWithdrawal, ESCROW_STATUS, formatEscrowMoney, getWithdrawalBalances, maskBankAccount } from './utils/escrow';
+import { listingDraftId, readListingDrafts, removeListingDraft, saveListingDraft, type ListingDraft, type ListingFields } from './utils/listingDrafts';
+import { listingQuota } from './utils/seller';
 import {
   enrichListingMeta,
   formatBaht,
+  formatThaiDate,
   getOwnerToken,
   getSavedFavorites,
   saveFavorites,
@@ -129,6 +132,13 @@ function createUserForRoute(mode: 'visitor' | 'common' | 'pro' | 'premium' | 'ad
       tier: 'premium',
     };
   }
+  try {
+    const saved = sessionStorage.getItem(`condohub-seller-${mode}`);
+    if (saved) {
+      const user = JSON.parse(saved) as UserProfile;
+      if (user.role === 'seller' && user.id) return user;
+    }
+  } catch { /* Start with the sample account if session storage is unavailable. */ }
   const tier: UserTier = mode === 'common' ? 'free' : mode;
   return {
     ...INITIAL_USER,
@@ -145,30 +155,77 @@ function createUserForRoute(mode: 'visitor' | 'common' | 'pro' | 'premium' | 'ad
   };
 }
 
+const sampleSellerIds = new Set(['user-common', 'user-pro', 'user-premium']);
+function ownsListing(listing: CondoListing, user: UserProfile | null, browserToken: string) {
+  if (!user || user.role !== 'seller') return false;
+  return listing.ownerToken === `${browserToken}:${user.id}` || (
+    sampleSellerIds.has(user.id) && (listing.ownerToken === browserToken || listing.id === 'condo-101' || listing.id === 'condo-104')
+  );
+}
+
+function getListingIdFromUrl() {
+  return new URL(window.location.href).searchParams.get('condo');
+}
+
+type MoneyAction =
+  | { kind: 'withdraw'; amount: number; bankName: string; accountNo: string; accountName: string }
+  | { kind: 'handover'; threadId: string }
+  | { kind: 'dispute'; txId: string; decision: 'release' | 'refund' }
+  | { kind: 'approve'; requestId: string };
+
 export function App() {
+  const t = useT();
   const [routeMode, setRouteMode] = useState<'visitor' | 'common' | 'pro' | 'premium' | 'admin'>(() =>
     getRouteMode(window.location.pathname)
   );
   const isAdminRoute = routeMode === 'admin';
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => getListingIdFromUrl() ? 'browse' : 'home');
+  const useListingTypography = activeTab === 'home' || activeTab === 'browse' || activeTab === 'mine' || activeTab === 'favorites';
+  const [selectedListingId, setSelectedListingId] = useState(getListingIdFromUrl);
 
   // Platform Mock State (Auth, Chat, Escrow, Wallet, Ads, Admin)
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() =>
     createUserForRoute(getRouteMode(window.location.pathname))
   );
+  const [sellerDrafts, setSellerDrafts] = useState<{ ownerId: string; drafts: ListingDraft[]; error?: boolean } | null>(null);
+  const [authIntent, setAuthIntent] = useState<'post' | 'ads' | 'packages' | 'chat' | 'wallet' | null>(null);
+
+  useEffect(() => {
+    if (routeMode === 'visitor' || routeMode === 'admin' || currentUser?.role !== 'seller') return;
+    try { sessionStorage.setItem(`condohub-seller-${routeMode}`, JSON.stringify(currentUser)); }
+    catch { /* The current demo session still works without browser storage. */ }
+  }, [routeMode, currentUser]);
+
+  const sellerId = currentUser?.role === 'seller' ? currentUser.id : undefined;
+  useEffect(() => {
+    if (!sellerId) return;
+    let active = true;
+    readListingDrafts(sellerId).then((drafts) => {
+      if (active) setSellerDrafts({ ownerId: sellerId, drafts });
+    }).catch(() => {
+      if (active) setSellerDrafts({ ownerId: sellerId, drafts: [], error: true });
+    });
+    return () => { active = false; };
+  }, [sellerId]);
 
   useEffect(() => {
     const onPopState = () => {
       const nextMode = getRouteMode(window.location.pathname);
-      setRouteMode(nextMode);
-      setCurrentUser(createUserForRoute(nextMode));
+      if (nextMode !== routeMode) {
+        setRouteMode(nextMode);
+        setCurrentUser(createUserForRoute(nextMode));
+        setMoneyAction(null);
+      }
+      setSelectedListingId(getListingIdFromUrl());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [routeMode]);
 
   const navigateTo = useCallback((path: string) => {
     window.history.pushState({}, '', path);
+    setSelectedListingId(null);
+    setMoneyAction(null);
     const nextMode = getRouteMode(path);
     setRouteMode(nextMode);
     setCurrentUser(createUserForRoute(nextMode));
@@ -183,22 +240,25 @@ export function App() {
   const [selectedTags, setSelectedTags] = useState<LifestyleTag[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const listingRequest = useRef(0);
 
   const [favorites, setFavorites] = useState<string[]>(() => getSavedFavorites());
   const ownerToken = useMemo(() => getOwnerToken(), []);
 
-  const [selectedListing, setSelectedListing] = useState<CondoListing | null>(null);
+  const selectedListing = allListings.find((listing) => listing.id === selectedListingId);
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [editingListing, setEditingListing] = useState<CondoListing | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isQuickSearchOpen, setIsQuickSearchOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [moneyAction, setMoneyAction] = useState<MoneyAction | null>(null);
+  const [moneyReviewError, setMoneyReviewError] = useState('');
 
   const [boostOverrides, setBoostOverrides] = useState<
     Record<string, 'spotlight' | 'hot'>
   >({});
+  const [boostTargetListingId, setBoostTargetListingId] = useState<string>('');
   const [adsCredits, setAdsCredits] = useState<number>(() =>
     loadPersisted('condohub_ads_credits', 650)
   );
@@ -221,9 +281,16 @@ export function App() {
   const [withdrawRequests, setWithdrawRequests] = useState<WithdrawRequest[]>(() =>
     loadPersisted('condohub_withdraw_requests', INITIAL_WITHDRAW_REQUESTS)
   );
+  const withdrawBalances = useMemo(() => getWithdrawalBalances(escrowTxs, withdrawRequests), [escrowTxs, withdrawRequests]);
+  const availableToWithdraw = Array.from(withdrawBalances.values()).reduce((total, balance) => total + balance.available, 0);
+
+  const openMoneyReview = (action: MoneyAction) => {
+    setMoneyReviewError('');
+    setMoneyAction(action);
+  };
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
   }, [activeTab]);
 
   useEffect(() => {
@@ -244,7 +311,14 @@ export function App() {
     setTimeout(() => setToast(null), 3500);
   }, []);
 
+  const navigateToTab = (tab: NavTab) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }));
+  };
+
   const loadListings = useCallback(async (currentFilters: ListingFilters) => {
+    const request = ++listingRequest.current;
     setIsLoading(true);
     setError('');
     try {
@@ -252,21 +326,55 @@ export function App() {
         fetchListings(currentFilters),
         fetchListings({}),
       ]);
-      setListings(filteredData.map((item, idx) => enrichListingMeta(item, idx)));
-      setAllListings(fullData.map((item, idx) => enrichListingMeta(item, idx)));
+      if (request !== listingRequest.current) return;
+      const all = fullData.map(enrichListingMeta);
+      const byId = new Map(all.map((item) => [item.id, item]));
+      setListings(filteredData.map((item, index) => byId.get(item.id) ?? enrichListingMeta(item, index)));
+      setAllListings(all);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลได้');
+      if (request === listingRequest.current) setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลได้');
     } finally {
-      setIsLoading(false);
+      if (request === listingRequest.current) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    ++listingRequest.current;
+    setIsLoading(true);
     const timer = setTimeout(() => {
       loadListings(filters);
     }, 180);
     return () => clearTimeout(timer);
   }, [filters, loadListings]);
+
+  const openListing = (listing: CondoListing) => {
+    const url = new URL(window.location.href);
+    const alreadyOpen = url.searchParams.has('condo');
+    url.searchParams.set('condo', listing.id);
+    if (alreadyOpen) {
+      window.history.replaceState(window.history.state, '', url);
+    } else {
+      window.history.pushState({ ...window.history.state, listingDetail: true }, '', url);
+    }
+    setSelectedListingId(listing.id);
+  };
+
+  const dismissListing = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('condo')) {
+      url.searchParams.delete('condo');
+      window.history.replaceState({ ...window.history.state, listingDetail: false }, '', url);
+    }
+    setSelectedListingId(null);
+  };
+
+  const closeListing = () => {
+    if (window.history.state?.listingDetail) {
+      window.history.back();
+    } else {
+      dismissListing();
+    }
+  };
 
   const handleToggleFavorite = (id: string) => {
     setFavorites((prev) => {
@@ -294,13 +402,14 @@ export function App() {
   };
 
   const handleShareListing = async (listing: CondoListing) => {
-    const shareUrl = `${window.location.origin}/?condo=${listing.id}`;
+    const shareUrl = new URL('/', window.location.origin);
+    shareUrl.searchParams.set('condo', listing.id);
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      await navigator.clipboard.writeText(shareUrl.href);
+      showToast(`คัดลอกลิงก์ "${listing.projectName}" แล้ว`);
     } catch {
-      // ignore clipboard errors
+      showToast('คัดลอกลิงก์ไม่ได้ โปรดลองอีกครั้ง');
     }
-    showToast(`คัดลอกลิงก์ "${listing.projectName}" แล้ว`);
   };
 
   const compareListings = useMemo(
@@ -326,13 +435,14 @@ export function App() {
 
   // Apply boost overrides + extra filters + multi-tag lifestyle filter + boost sorting
   const applyEnrichmentAndSort = useCallback(
-    (items: CondoListing[]) => {
+    (items: CondoListing[], { filter = true, prioritizeBoost = true } = {}) => {
       const withBoost = items.map((item) => ({
         ...item,
         boostTier: boostOverrides[item.id] ?? item.boostTier ?? null,
       }));
 
       const filtered = withBoost.filter((item) => {
+        if (!filter) return true;
         if (extraFilters.bathrooms !== 'all') {
           if (item.bathrooms < Number(extraFilters.bathrooms)) return false;
         }
@@ -357,7 +467,8 @@ export function App() {
         return true;
       });
 
-      return [...filtered].sort((a, b) => {
+      if (!prioritizeBoost) return filtered;
+      return filtered.sort((a, b) => {
         const score = (t?: 'spotlight' | 'hot' | null) =>
           t === 'spotlight' ? 2 : t === 'hot' ? 1 : 0;
         return score(b.boostTier) - score(a.boostTier);
@@ -369,10 +480,15 @@ export function App() {
   const myListings = useMemo(
     () =>
       applyEnrichmentAndSort(
-        allListings.filter((item) => item.ownerToken === ownerToken)
+        allListings.filter((item) => ownsListing(item, currentUser, ownerToken)),
+        { filter: false },
       ),
-    [allListings, ownerToken, applyEnrichmentAndSort]
+    [allListings, currentUser, ownerToken, applyEnrichmentAndSort]
   );
+  const myActiveListings = myListings.filter((item) => item.status === 'active');
+  const quota = listingQuota(currentUser?.tier ?? 'free', myActiveListings.length);
+  const myDrafts = sellerId === sellerDrafts?.ownerId ? sellerDrafts?.drafts ?? [] : [];
+  const draftsReady = Boolean(sellerId && sellerDrafts?.ownerId === sellerId);
 
   const favoriteListings = useMemo(
     () =>
@@ -385,51 +501,63 @@ export function App() {
   const displayedListings = useMemo(() => {
     if (activeTab === 'favorites') return favoriteListings;
     if (activeTab === 'mine') return myListings;
-    return applyEnrichmentAndSort(listings);
+    return applyEnrichmentAndSort(listings, { prioritizeBoost: false });
   }, [activeTab, favoriteListings, myListings, listings, applyEnrichmentAndSort]);
 
   const handleOpenPostModal = () => {
-    if (!currentUser) {
-      showToast('กรุณาเข้าสู่ระบบ (/Common, /Pro, /Premium) เพื่อลงประกาศ');
+    if (!sellerId) {
+      setAuthIntent('post');
       setIsAuthModalOpen(true);
       return;
     }
-    const tier = currentUser.tier;
-    const tierCfg = TIER_CONFIGS.find((t) => t.id === tier) ?? TIER_CONFIGS[0];
-    if (myListings.length >= tierCfg.maxListings) {
-      showToast(
-        `แพ็กเกจ ${tier === 'free' ? 'COMMON' : tier.toUpperCase()} ลงได้สูงสุด ${tierCfg.maxListings} ห้อง — กรุณาอัปเกรดเป็น Pro/Premium`
-      );
-      setActiveTab('packages');
-      return;
-    }
+    setActiveTab('mine');
     setEditingListing(null);
     setIsPostModalOpen(true);
   };
 
+  const saveSellerDraft = async (fields: ListingFields) => {
+    if (!sellerId) throw new Error('กรุณาเข้าสู่ระบบ');
+    const listingId = editingListing?.id;
+    const draft: ListingDraft = { id: listingDraftId(sellerId, listingId), sellerId, listingId, fields, savedAt: new Date().toISOString() };
+    await saveListingDraft(draft);
+    setSellerDrafts((previous) => ({ ownerId: sellerId, drafts: [draft, ...(previous?.ownerId === sellerId ? previous.drafts.filter((item) => item.id !== draft.id) : [])] }));
+  };
+
+  const clearSellerDraft = async (listingId?: string) => {
+    if (!sellerId) return;
+    const id = listingDraftId(sellerId, listingId);
+    await removeListingDraft(id);
+    setSellerDrafts((previous) => previous?.ownerId === sellerId ? { ...previous, drafts: previous.drafts.filter((draft) => draft.id !== id) } : previous);
+  };
+
   const handleCreateOrUpdate = async (data: CondoFormData) => {
+    if (!currentUser || !sellerId) throw new Error('เข้าสู่ระบบก่อนเผยแพร่ประกาศ');
     if (editingListing) {
-      const updated = await updateListing(editingListing.id, data);
-      setEditingListing(null);
-      setIsPostModalOpen(false);
-      if (selectedListing?.id === updated.id) {
-        setSelectedListing(enrichListingMeta(updated));
-      }
-      await loadListings(filters);
-      showToast('อัปเดตประกาศเรียบร้อยแล้ว');
+      if (!ownsListing(editingListing, currentUser, ownerToken)) throw new Error('แก้ไขได้เฉพาะประกาศของคุณ');
+      await updateListing(editingListing.id, data);
     } else {
-      await createListing({ ...data, ownerToken });
-      setIsPostModalOpen(false);
-      setActiveTab('browse');
-      await loadListings(filters);
-      showToast('ลงประกาศคอนโดเรียบร้อยแล้ว!');
+      const fresh = await fetchListings();
+      const activeCount = fresh.filter((item) => item.status === 'active' && ownsListing(item, currentUser, ownerToken)).length;
+      if (listingQuota(currentUser.tier, activeCount).full) throw new Error('โควตาประกาศเต็ม เก็บแบบร่างหรือปิดประกาศเดิมก่อน');
+      await createListing({ ...data, ownerToken: `${ownerToken}:${sellerId}` });
     }
+    let draftRemoved = true;
+    try { await clearSellerDraft(editingListing?.id); } catch { draftRemoved = false; }
+    setEditingListing(null);
+    setIsPostModalOpen(false);
+    setActiveTab('mine');
+    await loadListings(filters);
+    showToast(draftRemoved ? (editingListing ? 'อัปเดตประกาศแล้ว' : 'เผยแพร่ประกาศแล้ว') : 'บันทึกประกาศแล้ว แต่ล้างแบบร่างในเบราว์เซอร์ไม่สำเร็จ');
   };
 
   const handleToggleStatus = async (listing: CondoListing) => {
+    if (!currentUser || !ownsListing(listing, currentUser, ownerToken)) return;
     const nextStatus = listing.status === 'active' ? 'closed' : 'active';
-    const updated = await updateListing(listing.id, { status: nextStatus });
-    setSelectedListing(enrichListingMeta(updated));
+    if (nextStatus === 'active' && quota.full) {
+      showToast('โควตาเต็ม ปิดประกาศอื่นก่อนเปิดประกาศนี้อีกครั้ง');
+      return;
+    }
+    await updateListing(listing.id, { status: nextStatus });
     await loadListings(filters);
     showToast(
       nextStatus === 'closed'
@@ -439,9 +567,10 @@ export function App() {
   };
 
   const handleDelete = async (id: string) => {
+    if (!myListings.some((listing) => listing.id === id)) return;
     if (!window.confirm('คุณแน่ใจหรือไม่ว่าต้องการลบประกาศนี้?')) return;
     await deleteListing(id);
-    setSelectedListing(null);
+    dismissListing();
     await loadListings(filters);
     showToast('ลบประกาศเรียบร้อยแล้ว');
   };
@@ -449,7 +578,7 @@ export function App() {
   // Chat & Escrow Handlers
   const handleStartChat = (listing: CondoListing, offerAmount?: number) => {
     if (!currentUser) {
-      setSelectedListing(null);
+      dismissListing();
       showToast('กรุณาเข้าสู่ระบบ (/Common, /Pro, /Premium) เพื่อทักแชทกับผู้ลงประกาศ');
       setIsAuthModalOpen(true);
       return;
@@ -517,14 +646,14 @@ export function App() {
       setActiveThreadId(newThreadId);
     }
 
-    setSelectedListing(null);
+    dismissListing();
     setActiveTab('chat');
     showToast(offerAmount ? 'ส่งข้อเสนอเข้าห้องแชทแล้ว' : 'เปิดห้องแชทในเว็บแล้ว');
   };
 
   const handleBookEscrow = (listing: CondoListing, depositAmount: number) => {
     if (!currentUser) {
-      setSelectedListing(null);
+      dismissListing();
       showToast('กรุณาเข้าสู่ระบบก่อนจองและชำระเงินผ่านระบบกลาง');
       setIsAuthModalOpen(true);
       return;
@@ -551,7 +680,7 @@ export function App() {
     }
 
     handlePayEscrow(targetThreadId, depositAmount, listing);
-    setSelectedListing(null);
+    dismissListing();
     setActiveThreadId(targetThreadId);
     setActiveTab('chat');
   };
@@ -746,14 +875,17 @@ export function App() {
 
   const handleConfirmHandover = (threadId: string) => {
     const thread = chatThreads.find((t) => t.id === threadId);
-    if (!thread?.escrowTxId) return;
+    const tx = escrowTxs.find((item) => item.id === thread?.escrowTxId);
+    if (!currentUser || !tx || tx.status !== 'held') return false;
+    const decision = { action: 'release' as const, by: currentUser.displayName, at: new Date().toISOString() };
 
     setEscrowTxs((prev) =>
       prev.map((tx) =>
-        tx.id === thread.escrowTxId
+        tx.id === thread?.escrowTxId && tx.status === 'held'
           ? {
               ...tx,
               status: 'available',
+              decision,
               note: 'ผู้ซื้อ/ผู้เช่ายืนยันรับห้องแล้ว เงินพร้อมให้ผู้ขายถอน',
             }
           : tx
@@ -786,15 +918,16 @@ export function App() {
       )
     );
     showToast('ปลดล็อกเงินเข้ากระเป๋าพร้อมถอนเรียบร้อยแล้ว');
+    return true;
   };
 
   const handleOpenDispute = (threadId: string) => {
     const thread = chatThreads.find((t) => t.id === threadId);
-    if (!thread?.escrowTxId) return;
+    if (!currentUser || !escrowTxs.some((tx) => tx.id === thread?.escrowTxId && tx.status === 'held')) return;
 
     setEscrowTxs((prev) =>
       prev.map((tx) =>
-        tx.id === thread.escrowTxId
+        tx.id === thread?.escrowTxId && tx.status === 'held'
           ? {
               ...tx,
               status: 'disputed',
@@ -807,39 +940,41 @@ export function App() {
   };
 
   // Wallet & Withdraw
-  const handleRequestWithdraw = (
-    amount: number,
-    bankName: string,
-    accountNo: string,
-    accountName: string
-  ) => {
+  const handleRequestWithdraw = ({ amount, bankName, accountNo, accountName }: Extract<MoneyAction, { kind: 'withdraw' }>) => {
+    if (!currentUser || !bankName.trim() || !accountName.trim() || !/^\d{6,20}$/.test(accountNo.replace(/[\s-]/g, ''))) return false;
+    const allocations = allocateWithdrawal(escrowTxs, withdrawRequests, amount);
+    if (!allocations) return false;
     const newReq: WithdrawRequest = {
-      id: `wd-${Date.now()}`,
-      sellerName: currentUser?.displayName ?? 'สมาชิก CondoHub',
+      id: `wd-${crypto.randomUUID()}`,
+      requestedBy: currentUser.id,
+      sellerName: currentUser.displayName,
       bankName,
       accountNo,
       accountName,
       amount,
       status: 'pending',
       createdAt: new Date().toISOString(),
+      allocations,
     };
-    setWithdrawRequests((prev) => [newReq, ...prev]);
-
-    // Mark available txs as withdrawn up to amount
-    setEscrowTxs((prev) =>
-      prev.map((tx) =>
-        tx.status === 'available' ? { ...tx, status: 'withdrawn' } : tx
-      )
-    );
-    showToast(`ส่งคำขอถอนเงิน ${formatBaht(amount)} เรียบร้อย (รออนุมัติ)`);
+    setWithdrawRequests((prev) => {
+      const currentAllocations = allocateWithdrawal(escrowTxs, prev, amount);
+      return currentAllocations ? [{ ...newReq, allocations: currentAllocations }, ...prev] : prev;
+    });
+    showToast(`ส่งคำขอถอนเงิน ${formatEscrowMoney(amount)} แล้ว · รออนุมัติ`);
+    return true;
   };
 
   // Packages & Ads
   const handleUpgradeTier = (tier: UserTier) => {
-    const nextPath = tier === 'free' ? '/Common' : tier === 'pro' ? '/Pro' : '/Premium';
-    navigateTo(nextPath);
+    if (!sellerId) { setAuthIntent('packages'); setIsAuthModalOpen(true); return; }
+    const targetQuota = listingQuota(tier, myActiveListings.length);
+    if (targetQuota.remaining !== null && myActiveListings.length > targetQuota.plan.maxListings) {
+      showToast('ปิดประกาศให้เหลือไม่เกินโควตาแพ็กเกจที่ต้องการก่อนเปลี่ยน');
+      return;
+    }
+    setCurrentUser((user) => user ? { ...user, tier } : user);
     showToast(
-      `เปลี่ยนเป็นแพ็กเกจ ${tier === 'free' ? 'Common' : tier.toUpperCase()} (${nextPath}) เรียบร้อยแล้ว!`
+      `เปลี่ยนเป็นแพ็กเกจ ${tier === 'free' ? 'Free' : tier.toUpperCase()} ในเดโมแล้ว`
     );
   };
 
@@ -957,11 +1092,12 @@ export function App() {
     days: number,
     costCredits: number
   ) => {
+    const target = myActiveListings.find((listing) => listing.id === listingId);
+    if (!target) { showToast('เลือกประกาศของคุณที่เปิดอยู่ก่อนโปรโมต'); return; }
     if (adsCredits < costCredits) {
       showToast('Ads Credit ไม่เพียงพอ กรุณาเติมเครดิตก่อนครับ');
       return;
     }
-    const target = allListings.find((l) => l.id === listingId);
     setAdsCredits((prev) => prev - costCredits);
     setBoostOverrides((prev) => ({ ...prev, [listingId]: packageType }));
     setAdsCampaigns((prev) => [
@@ -985,23 +1121,29 @@ export function App() {
 
   // Admin Handlers
   const handleApproveWithdraw = (id: string) => {
+    if (currentUser?.role !== 'admin' || !withdrawRequests.some((request) => request.id === id && request.status === 'pending')) return false;
+    const approvedAt = new Date().toISOString();
     setWithdrawRequests((prev) =>
       prev.map((w) =>
-        w.id === id
-          ? { ...w, status: 'approved', approvedAt: new Date().toISOString() }
+        w.id === id && w.status === 'pending'
+          ? { ...w, status: 'approved', approvedAt, approvedBy: currentUser.displayName }
           : w
       )
     );
-    showToast('อนุมัติการโอนเงินถอนเข้าบัญชีเรียบร้อย');
+    showToast('บันทึกการอนุมัติคำขอถอนเงินแล้ว');
+    return true;
   };
 
   const handleResolveDispute = (txId: string, decision: 'release' | 'refund') => {
+    if (currentUser?.role !== 'admin' || !escrowTxs.some((tx) => tx.id === txId && tx.status === 'disputed')) return false;
+    const resolution = { action: decision, by: currentUser.displayName, at: new Date().toISOString() };
     setEscrowTxs((prev) =>
       prev.map((tx) =>
-        tx.id === txId
+        tx.id === txId && tx.status === 'disputed'
           ? {
               ...tx,
               status: decision === 'release' ? 'available' : 'refunded',
+              decision: resolution,
               note:
                 decision === 'release'
                   ? 'Admin ตัดสินปล่อยเงินให้ผู้ขายแล้ว'
@@ -1015,25 +1157,102 @@ export function App() {
         ? 'ตัดสินปล่อยเงินให้ผู้ขายแล้ว'
         : 'ตัดสินคืนเงินให้ผู้ซื้อแล้ว'
     );
+    return true;
   };
+
+  const getMoneyReview = (): MoneyReview | null => {
+    if (!moneyAction) return null;
+    if (moneyAction.kind === 'withdraw') {
+      const { amount, bankName, accountNo, accountName } = moneyAction;
+      return {
+        title: 'ทบทวนคำขอถอนเงิน', amount, amountLabel: 'ยอดที่จะขอถอน',
+        fields: [
+          { label: 'ธนาคาร', value: bankName },
+          { label: 'บัญชีปลายทาง', value: maskBankAccount(accountNo) },
+          { label: 'ชื่อบัญชี', value: accountName },
+          { label: 'ยอดพร้อมถอนหลังส่ง', value: formatEscrowMoney(Math.max(0, availableToWithdraw - amount)) },
+        ],
+        consequence: 'ระบบจะกันเฉพาะยอดที่ขอถอนและตั้งสถานะเป็นรออนุมัติ ยอดส่วนที่เหลือยังถอนต่อได้',
+        confirmLabel: 'ยืนยันส่งคำขอถอน',
+      };
+    }
+    if (moneyAction.kind === 'approve') {
+      const request = withdrawRequests.find((item) => item.id === moneyAction.requestId);
+      if (!request) return null;
+      return {
+        title: 'ทบทวนการอนุมัติถอนเงิน', amount: request.amount, amountLabel: 'ยอดที่ขอถอน',
+        fields: [
+          { label: 'ผู้ขอถอน', value: request.sellerName },
+          { label: 'ธนาคาร', value: request.bankName },
+          { label: 'บัญชีปลายทาง', value: maskBankAccount(request.accountNo) },
+          { label: 'ชื่อบัญชี', value: request.accountName },
+          { label: 'สถานะปัจจุบัน', value: t(request.status === 'pending' ? 'รออนุมัติ' : 'อนุมัติแล้ว') },
+        ],
+        consequence: 'ตรวจชื่อผู้ขอถอนและบัญชีปลายทางก่อนยืนยัน การอนุมัติจะบันทึกชื่อผู้ดูแลและเวลาในเดโม',
+        confirmLabel: 'ยืนยันอนุมัติถอนเงิน',
+      };
+    }
+    const txId = moneyAction.kind === 'dispute' ? moneyAction.txId : chatThreads.find((thread) => thread.id === moneyAction.threadId)?.escrowTxId;
+    const tx = escrowTxs.find((item) => item.id === txId);
+    if (!tx) return null;
+    const refund = moneyAction.kind === 'dispute' && moneyAction.decision === 'refund';
+    return {
+      title: refund ? 'ทบทวนการคืนเงินให้ผู้ซื้อ' : 'ทบทวนการปล่อยเงินให้ผู้ขาย',
+      amount: refund ? tx.amount : tx.netAmount,
+      amountLabel: refund ? 'ยอดคืนเต็มจำนวน' : 'ยอดสุทธิที่ผู้ขายจะถอนได้',
+      fields: [
+        { label: 'ดีล', value: tx.listingTitle },
+        { label: 'ผู้รับ', value: refund ? tx.buyerName : tx.sellerName },
+        { label: 'ยอดชำระรวม', value: formatEscrowMoney(tx.amount) },
+        ...(!refund ? [{ label: 'ค่าธรรมเนียม', value: formatEscrowMoney(tx.feeAmount) }] : []),
+        { label: 'สถานะปัจจุบัน', value: t(ESCROW_STATUS[tx.status].label) },
+        ...(moneyAction.kind === 'dispute' && tx.note ? [{ label: 'เหตุผลข้อพิพาท', value: tx.note }] : []),
+      ],
+      consequence: refund
+        ? 'ยอดเต็มจะคืนให้ผู้ซื้อในเดโม ผู้ขายจะไม่มียอดพร้อมถอนจากดีลนี้'
+        : moneyAction.kind === 'handover'
+          ? 'ยืนยันเมื่อรับห้องและตรวจเรียบร้อยแล้ว ยอดสุทธิจะพร้อมให้ผู้ขายถอนใน Wallet'
+          : 'เมื่อยืนยัน ดีลนี้จะออกจากคิวข้อพิพาทและยอดสุทธิจะพร้อมให้ผู้ขายถอน',
+      confirmLabel: refund ? 'ยืนยันคืนเงิน' : 'ยืนยันปล่อยเงิน',
+    };
+  };
+
+  const confirmMoneyReview = () => {
+    if (!moneyAction) return;
+    let saved: boolean;
+    switch (moneyAction.kind) {
+      case 'withdraw': saved = handleRequestWithdraw(moneyAction); break;
+      case 'handover': saved = handleConfirmHandover(moneyAction.threadId); break;
+      case 'dispute': saved = handleResolveDispute(moneyAction.txId, moneyAction.decision); break;
+      case 'approve': saved = handleApproveWithdraw(moneyAction.requestId); break;
+    }
+    if (saved) setMoneyAction(null);
+    else setMoneyReviewError('ทำรายการไม่ได้ โปรดย้อนกลับไปตรวจสอบยอด บัญชี หรือสถานะล่าสุด');
+  };
+
+  const review = getMoneyReview();
+  const moneyReviewDialog = review && (
+    <MoneyReviewDialog review={review} error={moneyReviewError} onCancel={() => setMoneyAction(null)} onConfirm={confirmMoneyReview} />
+  );
+  const reviewHandover = (threadId: string) => openMoneyReview({ kind: 'handover', threadId });
 
   const unreadChatCount = chatThreads.reduce((s, t) => s + t.unreadCount, 0);
 
   if (isAdminRoute) {
     return (
-      <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
-        <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950 text-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+      <div className="listing-typography min-h-screen bg-page text-slate-900 flex flex-col">
+        <header className="sticky top-0 z-40 border-b border-brand-900 bg-brand-950 text-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6 lg:px-8">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-700 text-white">
                 <ShieldAlert className="h-5 w-5" />
               </div>
               <div>
                 <span className="block text-base font-bold tracking-tight">
-                  CondoHub <span className="text-rose-400">Admin</span>
+                  CondoHub <span className="text-brand-200">Admin</span>
                 </span>
                 <span className="block text-[10px] text-slate-400">
-                  ระบบหลังบ้านผู้ดูแลระบบ (/admin)
+                  {t("ระบบหลังบ้านผู้ดูแลระบบ (/admin)")}
                 </span>
               </div>
             </div>
@@ -1044,12 +1263,12 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
-              กลับหน้าเว็บหลัก
+              {t("กลับหน้าเว็บหลัก")}
             </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
           <AdminDashboardView
             listings={applyEnrichmentAndSort(allListings)}
             escrowTxs={escrowTxs}
@@ -1057,8 +1276,8 @@ export function App() {
             campaigns={adsCampaigns}
             adsTopUps={adsTopUps}
             users={adminUsers}
-            onApproveWithdraw={handleApproveWithdraw}
-            onResolveDispute={handleResolveDispute}
+            onApproveWithdraw={(requestId) => openMoneyReview({ kind: 'approve', requestId })}
+            onResolveDispute={(txId, decision) => openMoneyReview({ kind: 'dispute', txId, decision })}
             onApproveAdsTopUp={handleApproveAdsTopUp}
             onRejectAdsTopUp={handleRejectAdsTopUp}
             onResetUserPassword={handleResetUserPassword}
@@ -1066,10 +1285,13 @@ export function App() {
           />
         </main>
 
+        {moneyReviewDialog}
+
+        <p role="status" className="sr-only">{toast && t(toast)}</p>
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+          <div aria-hidden="true" className="fixed inset-x-3 bottom-5 z-50 flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl sm:left-auto sm:right-5">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>{toast}</span>
+            <span>{t(toast)}</span>
           </div>
         )}
       </div>
@@ -1077,66 +1299,78 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div id="site-top" tabIndex={-1} className="flex min-h-screen flex-col bg-page pb-[calc(3.5rem+env(safe-area-inset-bottom))] text-slate-900 lg:pb-0">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-slate-950 focus:px-4 focus:py-3 focus:font-bold focus:text-white">{t('ข้ามไปยังเนื้อหาหลัก')}</a>
       <Navbar
         activeTab={activeTab}
-        onChangeTab={(tab) => {
-          setActiveTab(tab);
-          setIsQuickSearchOpen(false);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+        onChangeTab={navigateToTab}
+        onQuickSearch={(patch, lifestyle = 'all') => {
+          setFilters({ ...DEFAULT_FILTERS, ...patch });
+          setExtraFilters(DEFAULT_EXTRA_FILTERS);
+          setSelectedTags(lifestyle === 'all' ? [] : [lifestyle]);
+          navigateToTab('browse');
+          showToast('กรองคอนโดตามตัวเลือกค้นหาด่วนแล้ว');
         }}
-        isQuickSearchOpen={isQuickSearchOpen}
-        onOpenQuickSearch={() => setIsQuickSearchOpen((prev) => !prev)}
         onOpenPostModal={handleOpenPostModal}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onOpenAuthModal={() => {
+          if (activeTab === 'chat' || activeTab === 'wallet') setAuthIntent(activeTab);
+          setIsAuthModalOpen(true);
+        }}
         favoritesCount={favoriteListings.length}
         myListingsCount={myListings.length}
         unreadChatCount={unreadChatCount}
         currentUser={currentUser}
       />
 
-      {(activeTab === 'home' || activeTab === 'browse') && (
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col">
+      {activeTab === 'home' && (
         <HeroSearch
+          variant={1}
           searchQuery={filters.q || ''}
-          onSearchChange={(q) => {
-            setFilters((prev) => ({ ...prev, q }));
-            if (activeTab === 'home' && q.trim().length > 0) {
-              setActiveTab('browse');
-            }
-          }}
           listingType={filters.type || 'all'}
-          onTypeChange={(type) => {
-            setFilters((prev) => ({ ...prev, type }));
-            if (activeTab === 'home') {
-              setActiveTab('browse');
-            }
+          onSearch={(q, type) => {
+            setFilters({ ...DEFAULT_FILTERS, q, type });
+            setExtraFilters(DEFAULT_EXTRA_FILTERS);
+            setSelectedTags([]);
+            navigateToTab('browse');
           }}
-          totalCount={allListings.filter((l) => l.status === 'active').length}
         />
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <div className={`mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 ${activeTab === 'chat' ? 'py-3' : activeTab === 'browse' ? 'pb-8 pt-5 sm:pt-8' : 'py-8'} ${useListingTypography ? 'listing-typography typography-card-refined' : ''}`}>
         {activeTab === 'home' && (
           <HomeLandingView
-            listings={applyEnrichmentAndSort(allListings)}
+            listings={applyEnrichmentAndSort(allListings, { filter: false })}
             favorites={favorites}
             compareIds={compareIds}
             onToggleFavorite={handleToggleFavorite}
             onToggleCompare={handleToggleCompare}
             onShare={handleShareListing}
             onQuickChat={(item) => handleStartChat(item)}
-            onSelectCondo={setSelectedListing}
+            onSelectCondo={openListing}
             onGoToSearch={(patch, tag) => {
               handleResetAllFilters();
               if (patch) setFilters((prev) => ({ ...prev, ...patch }));
               if (tag && tag !== 'all') setSelectedTags([tag]);
-              setActiveTab('browse');
+              navigateToTab('browse');
             }}
-            onOpenPackages={() => setActiveTab('packages')}
+            onOpenPackages={() => navigateToTab('packages')}
+            onOpenAds={() => navigateToTab('ads')}
             onOpenPostModal={handleOpenPostModal}
           />
         )}
-        {activeTab === 'chat' && (
+        {!currentUser && (activeTab === 'chat' || activeTab === 'wallet') && (
+          <section className="listing-typography space-y-3 rounded-2xl border border-brand-200 bg-white p-4 sm:p-6">
+            <h1 className="text-2xl font-bold">{t(activeTab === 'chat' ? 'แชท' : 'กระเป๋าเงิน')}</h1>
+            <p className="listing-copy text-slate-700">{t(activeTab === 'chat' ? 'เลือกบัญชีตัวอย่างเพื่อเปิดแชทและทดลองส่งข้อความ' : 'เลือกบัญชีตัวอย่างเพื่อดูยอดเงิน รายการดีล และเครดิตโฆษณา')}</p>
+            <button type="button" className="min-h-11 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white hover:bg-brand-800" onClick={() => {
+              setAuthIntent(activeTab);
+              setIsAuthModalOpen(true);
+            }}>{t('หน้าตัวอย่างแต่ละแพ็คเกต')}</button>
+          </section>
+        )}
+
+        {activeTab === 'chat' && currentUser && (
           <ChatEscrowView
             threads={chatThreads}
             activeThreadId={activeThreadId}
@@ -1151,31 +1385,45 @@ export function App() {
             onPayEscrow={(threadId, amount) => handlePayEscrow(threadId, amount)}
             onAcceptOffer={handleAcceptOffer}
             onPayOfferEscrow={handlePayOfferEscrow}
-            onConfirmHandover={handleConfirmHandover}
+            onConfirmHandover={reviewHandover}
             onOpenDispute={handleOpenDispute}
           />
         )}
 
-        {activeTab === 'wallet' && (
-          <WalletView
-            currentTier={currentUser?.tier ?? 'free'}
+        {activeTab === 'wallet' && currentUser && (
+          <WalletView key={currentUser.id}
+            currentAccount={currentUser}
             escrowTxs={escrowTxs}
             withdrawRequests={withdrawRequests}
             adsTopUps={adsTopUps}
             adsCredits={adsCredits}
             defaultBank={currentUser?.bankAccount}
-            onRequestWithdraw={handleRequestWithdraw}
+            onRequestWithdraw={(amount, bankName, accountNo, accountName) => openMoneyReview({ kind: 'withdraw', amount, bankName, accountNo, accountName })}
             onTopUpAdsCredits={handleTopUpCredits}
           />
         )}
 
         {activeTab === 'packages' && (
-          <PackagesAdsView
+          <PackagesView
             currentTier={currentUser?.tier ?? 'free'}
-            adsCredits={adsCredits}
-            listings={applyEnrichmentAndSort(allListings)}
-            campaigns={adsCampaigns}
+            activeCount={myActiveListings.length}
+            signedIn={Boolean(sellerId)}
+            showDemoPromotion={routeMode !== 'visitor'}
             onUpgradeTier={handleUpgradeTier}
+            onOpenAds={() => setActiveTab('ads')}
+          />
+        )}
+
+        {activeTab === 'ads' && (
+          <AdsView
+            key={boostTargetListingId || 'ads'}
+            adsCredits={adsCredits}
+            listings={myActiveListings}
+            campaigns={adsCampaigns.filter((campaign) => myListings.some((listing) => listing.id === campaign.listingId))}
+            initialListingId={boostTargetListingId}
+            signedIn={Boolean(sellerId)}
+            onOpenPackages={() => setActiveTab('packages')}
+            onSignIn={() => { setAuthIntent('ads'); setIsAuthModalOpen(true); }}
             onTopUpCredits={handleTopUpCredits}
             onLaunchBoost={handleLaunchBoost}
           />
@@ -1183,21 +1431,22 @@ export function App() {
 
         {activeTab === 'profile' && currentUser && (
           <ProfileView
+            key={currentUser.id}
             user={currentUser}
-            myListingsCount={myListings.length}
-            onSaveProfile={(updated) => {
-              setCurrentUser(updated);
-              showToast('บันทึกข้อมูลส่วนตัวเรียบร้อยแล้ว');
-            }}
+            myListingsCount={myActiveListings.length}
+            listings={myActiveListings}
+            onSaveProfile={setCurrentUser}
             onGoToPackages={() => setActiveTab('packages')}
             onGoToWallet={() => setActiveTab('wallet')}
+            onGoToListings={() => navigateToTab('mine')}
           />
         )}
 
         {(activeTab === 'browse' || activeTab === 'favorites' || activeTab === 'mine') && (
           <>
             {activeTab === 'browse' && (
-              <div className="mb-6 space-y-4">
+              <div className="mb-4 space-y-3">
+                <h1 className="text-xl font-bold text-slate-950 sm:text-2xl">{t("ค้นหาคอนโด")}</h1>
                 <FilterBar
                   filters={filters}
                   onChange={setFilters}
@@ -1205,6 +1454,8 @@ export function App() {
                   onChangeExtraFilters={setExtraFilters}
                   onReset={handleResetAllFilters}
                   resultCount={displayedListings.length}
+                  isLoading={isLoading}
+                  hasError={Boolean(error)}
                   viewMode={viewMode}
                   onChangeViewMode={setViewMode}
                   selectedTags={selectedTags}
@@ -1220,40 +1471,63 @@ export function App() {
             {activeTab === 'favorites' && (
               <div className="mb-6 flex items-center justify-between">
                 <div>
-                  <h1 className="text-2xl font-bold text-slate-900">รายการโปรดของคุณ</h1>
+                  <h1 className="text-2xl font-bold text-slate-900">{t("รายการโปรดของคุณ")}</h1>
                   <p className="mt-1 text-sm text-slate-500">
-                    คอนโดที่คุณกดถูกใจไว้ ({favoriteListings.length} รายการ)
+                    {t("คอนโดที่คุณกดถูกใจไว้ (")}{favoriteListings.length}{t(" รายการ)")}
                   </p>
                 </div>
               </div>
             )}
 
             {activeTab === 'mine' && (
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <section className="listing-typography mb-6 space-y-4" aria-label={t("โควตาและแบบร่าง")}>
                 <div>
-                  <h1 className="text-2xl font-bold text-slate-900">ประกาศของฉัน</h1>
-                  <p className="mt-1 text-sm text-slate-500">
-                    จัดการ แก้ไข ยิงแอด หรืออัปเดตสถานะประกาศที่คุณลงไว้ ({myListings.length} รายการ)
-                  </p>
+                  <h1 className="text-2xl font-bold text-slate-900">{t("ประกาศของฉัน")}</h1>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleOpenPostModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  ลงประกาศใหม่
-                </button>
-              </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4">
+                  <div>
+                    <p className="listing-secondary text-brand-900">{quota.plan.name}</p>
+                    <p className="listing-copy font-bold text-brand-950">{isLoading ? t("กำลังตรวจโควตา…") : quota.summary}</p>
+                    {!isLoading && <p className="listing-secondary mt-1 text-slate-700">{quota.full ? t("โควตาเต็ม ยังบันทึกแบบร่างได้") : quota.remaining === null ? t("เปิดประกาศเพิ่มได้") : t("เปิดเพิ่มได้อีก {v0} ประกาศ", { v0: quota.remaining })}{t(" · แบบร่างและประกาศที่ปิดไม่นับโควตา")}</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={handleOpenPostModal} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-800 px-3 py-2 text-sm font-bold text-white hover:bg-brand-900">
+                      <Plus aria-hidden="true" size={16} /> {myDrafts.some((draft) => !draft.listingId) ? t("ทำแบบร่างต่อ") : quota.full ? t("สร้างแบบร่าง") : t("ลงประกาศใหม่")}
+                    </button>
+                    <button type="button" onClick={() => setActiveTab('packages')} className="min-h-11 rounded-xl border border-brand-300 bg-white px-3 py-2 text-sm font-semibold text-brand-900">{t("ดูแพ็กเกจ")}</button>
+                  </div>
+                </div>
+                {myDrafts.length > 0 && (
+                  <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <h2 className="listing-copy font-bold">{t("แบบร่าง (")}{myDrafts.length})</h2>
+                    <p className="listing-secondary text-slate-600">{t("บันทึกบนเบราว์เซอร์นี้และยังไม่เผยแพร่")}</p>
+                    {myDrafts.map((draft) => (
+                      <div key={draft.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
+                        <div className="min-w-0">
+                          <p className="listing-secondary font-semibold">{draft.fields.title || draft.fields.projectName || t("แบบร่างไม่มีชื่อ")}</p>
+                          <p className="text-xs text-slate-600">{draft.listingId ? t("แบบร่างแก้ไข") : t("ประกาศใหม่")} · {formatThaiDate(draft.savedAt)}</p>
+                        </div>
+                        <button type="button" onClick={() => {
+                          const original = myListings.find((listing) => listing.id === draft.listingId);
+                          if (draft.listingId && !original) { showToast('ไม่พบประกาศต้นฉบับของแบบร่าง'); return; }
+                          setEditingListing(original ?? null);
+                          setIsPostModalOpen(true);
+                        }} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-brand-900">{t("เปิดแบบร่าง")}</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
 
             {error && (
-              <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">
-                {error}
+              <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800">
+                <p>{error}</p>
+                <button type="button" onClick={() => loadListings(filters)} className="min-h-11 rounded-lg border border-rose-300 bg-white px-3 font-semibold hover:bg-rose-100">{t("ลองอีกครั้ง")}</button>
               </div>
             )}
 
-            {isLoading ? (
+            {error ? null : isLoading ? (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
@@ -1280,26 +1554,26 @@ export function App() {
                 </div>
                 <h3 className="mt-4 text-lg font-bold text-slate-900">
                   {activeTab === 'favorites'
-                    ? 'ยังไม่มีรายการโปรด'
+                    ? t("ยังไม่มีรายการโปรด")
                     : activeTab === 'mine'
-                      ? 'คุณยังไม่ได้ลงประกาศคอนโด'
-                      : 'ไม่พบประกาศที่ตรงกับเงื่อนไข'}
+                      ? t("คุณยังไม่ได้ลงประกาศคอนโด")
+                      : t("ไม่พบประกาศที่ตรงกับเงื่อนไข")}
                 </h3>
                 <p className="mt-1 max-w-md text-sm text-slate-500">
                   {activeTab === 'favorites'
-                    ? 'กดปุ่มหัวใจบนการ์ดคอนโดที่สนใจ เพื่อเก็บไว้เปรียบเทียบภายหลัง'
+                    ? t("กดปุ่มหัวใจบนการ์ดคอนโดที่สนใจ เพื่อเก็บไว้เปรียบเทียบภายหลัง")
                     : activeTab === 'mine'
-                      ? 'เริ่มต้นลงประกาศขายหรือปล่อยเช่าคอนโดของคุณได้ฟรีในไม่กี่ขั้นตอน'
-                      : 'ลองปรับคำค้นหา ทำเล หรือช่วงราคาใหม่อีกครั้ง'}
+                      ? t("เริ่มต้นลงประกาศขายหรือปล่อยเช่าคอนโดของคุณได้ฟรีในไม่กี่ขั้นตอน")
+                      : t("ลองปรับคำค้นหา ทำเล หรือช่วงราคาใหม่อีกครั้ง")}
                 </p>
                 {activeTab === 'mine' ? (
                   <button
                     type="button"
                     onClick={handleOpenPostModal}
-                    className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 cursor-pointer"
+                    className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    ลงประกาศแรกของคุณ
+                    {t("ลงประกาศแรกของคุณ")}
                   </button>
                 ) : activeTab === 'browse' ? (
                   <button
@@ -1307,7 +1581,7 @@ export function App() {
                     onClick={handleResetAllFilters}
                     className="mt-5 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    แสดงประกาศทั้งหมด
+                    {t("แสดงประกาศทั้งหมด")}
                   </button>
                 ) : null}
               </div>
@@ -1320,81 +1594,63 @@ export function App() {
                 onToggleCompare={handleToggleCompare}
                 onShare={handleShareListing}
                 onQuickChat={(item) => handleStartChat(item)}
-                onSelect={setSelectedListing}
+                onSelect={openListing}
               />
             ) : (
-              <div className="space-y-8">
-                {Array.from({
-                  length: Math.ceil(displayedListings.length / 12),
-                }).map((_, chunkIdx, arr) => {
-                  const chunk = displayedListings.slice(
-                    chunkIdx * 12,
-                    chunkIdx * 12 + 12
-                  );
-                  const isLastChunk = chunkIdx === arr.length - 1;
-                  return (
-                    <div key={`chunk-${chunkIdx}`} className="space-y-8">
-                      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                        {chunk.map((listing) => (
-                          <CondoCard
-                            key={listing.id}
-                            listing={listing}
-                            isFavorite={favorites.includes(listing.id)}
-                            isCompared={compareIds.includes(listing.id)}
-                            onToggleFavorite={handleToggleFavorite}
-                            onToggleCompare={handleToggleCompare}
-                            onShare={handleShareListing}
-                            onQuickChat={(item) => handleStartChat(item)}
-                            onSelect={setSelectedListing}
-                          />
-                        ))}
-                      </div>
-
-                      {activeTab === 'browse' && !isLastChunk && (
-                        <PromoBannerSlider
-                          initialIndex={chunkIdx}
-                          onOpenPackages={() => setActiveTab('packages')}
-                          onFilterSpotlight={() => {
-                            handleResetAllFilters();
-                            showToast('แสดงคอนโดที่รองรับระบบกลาง CondoHub Escrow');
-                          }}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {displayedListings.map((listing) => (
+                  <CondoCard
+                    emphasizeTitle
+                    key={listing.id}
+                    listing={listing}
+                    isFavorite={favorites.includes(listing.id)}
+                    isCompared={compareIds.includes(listing.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    onToggleCompare={handleToggleCompare}
+                    onShare={handleShareListing}
+                    onQuickChat={(item) => handleStartChat(item)}
+                    onEditListing={activeTab === 'mine' ? (item) => {
+                      setEditingListing(item);
+                      setIsPostModalOpen(true);
+                    } : undefined}
+                    onChangeListingStatus={activeTab === 'mine' ? (item) => {
+                      void handleToggleStatus(item).catch(() => showToast('อัปเดตสถานะประกาศไม่สำเร็จ'));
+                    } : undefined}
+                    onBoostListing={activeTab === 'mine' && listing.status === 'active' ? (item) => {
+                      setBoostTargetListingId(item.id);
+                      setActiveTab('ads');
+                    } : undefined}
+                    onSelect={openListing}
+                  />
+                ))}
               </div>
             )}
           </>
         )}
+      </div>
       </main>
 
       <SiteFooter
         onApplyFilter={(patch, lifestyle = 'all') => {
-          setFilters((prev) => ({ ...prev, ...patch }));
+          setFilters({ ...DEFAULT_FILTERS, ...patch });
+          setExtraFilters(DEFAULT_EXTRA_FILTERS);
           setSelectedTags(lifestyle === 'all' ? [] : [lifestyle]);
-          setActiveTab('browse');
-          showToast('กรองประกาศตามรายการที่เลือกแล้ว');
+          navigateToTab('browse');
         }}
-        onChangeTab={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onSubscribeNewsletter={(email) =>
-          showToast(`สมัครรับแจ้งเตือนคอนโดใหม่ที่ ${email} เรียบร้อยแล้ว`)
-        }
+        onChangeTab={navigateToTab}
       />
 
       {/* Detail Modal */}
       {selectedListing && (
         <CondoDetailModal
+          key={selectedListing.id}
           listing={selectedListing}
           isFavorite={favorites.includes(selectedListing.id)}
-          isOwner={selectedListing.ownerToken === ownerToken}
-          onClose={() => setSelectedListing(null)}
+          isOwner={ownsListing(selectedListing, currentUser, ownerToken)}
+          onClose={closeListing}
           onToggleFavorite={handleToggleFavorite}
           onEdit={(item) => {
-            setSelectedListing(null);
+            dismissListing();
             setEditingListing(item);
             setIsPostModalOpen(true);
           }}
@@ -1403,16 +1659,23 @@ export function App() {
           onStartChat={handleStartChat}
           onBookEscrow={handleBookEscrow}
           onBoostListing={() => {
-            setSelectedListing(null);
-            setActiveTab('packages');
+            setBoostTargetListingId(selectedListing.id);
+            dismissListing();
+            setActiveTab('ads');
           }}
         />
       )}
 
       {/* Post / Edit Modal */}
-      {isPostModalOpen && (
+      {isPostModalOpen && draftsReady && sellerId && (
         <PostCondoModal
+          key={listingDraftId(sellerId, editingListing?.id)}
           initialData={editingListing}
+          draft={myDrafts.find((draft) => draft.id === listingDraftId(sellerId, editingListing?.id))}
+          quotaText={quota.summary}
+          canPublish={Boolean(editingListing) || (!isLoading && !error && !quota.full)}
+          imageLimit={currentUser?.tier === 'free' ? 5 : 6}
+          onSaveDraft={saveSellerDraft}
           onClose={() => {
             setIsPostModalOpen(false);
             setEditingListing(null);
@@ -1421,38 +1684,20 @@ export function App() {
         />
       )}
 
-      {/* Quick Search Modal */}
-      {isQuickSearchOpen && (
-        <QuickSearchModal
-          onClose={() => setIsQuickSearchOpen(false)}
-          onApplyFilter={(patch, lifestyle = 'all') => {
-            setFilters((prev) => ({ ...prev, ...patch }));
-            setSelectedTags(lifestyle === 'all' ? [] : [lifestyle]);
-            setActiveTab('browse');
-            window.scrollTo({ top: 360, behavior: 'smooth' });
-            showToast('กรองคอนโดตามตัวเลือกค้นหาด่วนแล้ว');
-          }}
-        />
-      )}
-
       {/* Auth Modal */}
       {isAuthModalOpen && (
         <AuthModal
-          currentUser={currentUser}
-          onClose={() => setIsAuthModalOpen(false)}
-          onNavigateRoute={(path) => navigateTo(path)}
-          onLoginSuccess={(user) => {
-            setCurrentUser(user);
-            showToast(`เข้าสู่ระบบในชื่อ ${user.displayName} แล้ว`);
-            if (user.role === 'admin') {
-              navigateTo('/admin');
-            } else if (routeMode === 'visitor') {
-              navigateTo('/Common');
-            }
-          }}
-          onLogout={() => {
-            navigateTo('/');
-            showToast('ออกจากระบบแล้ว (โหมดคนเข้าชม)');
+          activePath={window.location.pathname}
+          onClose={() => { setIsAuthModalOpen(false); setAuthIntent(null); }}
+          onNavigateRoute={(path) => {
+            if (!authIntent && getRouteMode(path) === routeMode) return;
+            navigateTo(path);
+            if (getRouteMode(path) === 'admin') return;
+            if (authIntent === 'post') {
+              setActiveTab('mine');
+              setEditingListing(null);
+              setIsPostModalOpen(true);
+            } else if (authIntent) navigateToTab(authIntent);
           }}
         />
       )}
@@ -1462,21 +1707,21 @@ export function App() {
         <div className="fixed bottom-[68px] left-3 z-30 flex items-center gap-2 rounded-2xl border border-amber-300 bg-slate-900 px-3.5 py-2.5 text-white shadow-2xl lg:bottom-5 lg:left-5 lg:z-40">
           <Scale className="h-4 w-4 shrink-0 text-amber-400" />
           <span className="text-xs font-bold">
-            เปรียบเทียบ ({compareListings.length}/3)
+            {t("เปรียบเทียบ (")}{compareListings.length}/3)
           </span>
           <button
             type="button"
             onClick={() => setIsCompareOpen(true)}
             className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
           >
-            ดูตาราง
+            {t("ดูตาราง")}
           </button>
           <button
             type="button"
             onClick={() => setCompareIds([])}
             className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
           >
-            ล้าง
+            {t("ล้าง")}
           </button>
         </div>
       )}
@@ -1493,13 +1738,16 @@ export function App() {
               return next;
             })
           }
-          onSelectCondo={(item) => setSelectedListing(item)}
+          onSelectCondo={(item) => {
+            setIsCompareOpen(false);
+            openListing(item);
+          }}
           onQuickChat={(item) => handleStartChat(item)}
         />
       )}
 
-      {/* Floating Bottom-Right Chat Popup (hidden on /chat page, QuickSearch, and for visitors) */}
-      {currentUser && activeTab !== 'chat' && !isQuickSearchOpen && (
+      {/* Floating Bottom-Right Chat Popup */}
+      {currentUser && activeTab !== 'chat' && (
         <FloatingChatWidget
           threads={chatThreads}
           activeThreadId={activeThreadId}
@@ -1514,7 +1762,7 @@ export function App() {
           onPayEscrow={(threadId, amount) => handlePayEscrow(threadId, amount)}
           onAcceptOffer={handleAcceptOffer}
           onPayOfferEscrow={handlePayOfferEscrow}
-          onConfirmHandover={handleConfirmHandover}
+          onConfirmHandover={reviewHandover}
           onOpenFullChat={() => {
             setActiveTab('chat');
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1522,11 +1770,14 @@ export function App() {
         />
       )}
 
+      {moneyReviewDialog}
+
       {/* Toast Notification */}
+      <p role="status" className="sr-only">{toast && t(toast)}</p>
       {toast && (
-        <div className="fixed bottom-5 left-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+        <div aria-hidden="true" className="fixed inset-x-3 bottom-20 z-50 flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl lg:bottom-5">
           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-          <span>{toast}</span>
+          <span>{t(toast)}</span>
         </div>
       )}
     </div>

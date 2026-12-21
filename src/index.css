@@ -1,8 +1,68 @@
 @import "tailwindcss";
 
+@theme static {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #deebff;
+  --color-brand-200: #c8ddff;
+  --color-brand-300: #9fc3ff;
+  --color-brand-400: #6d9df4;
+  --color-brand-500: #3167d6;
+  --color-brand-600: #255ad2;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e3fa7;
+  --color-brand-900: #173479;
+  --color-brand-950: #0e204c;
+  --color-page: #f5f8fd;
+}
+
 @layer base {
   body {
-    font-family: 'Prompt', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Noto Sans Thai', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 3px;
+  }
+
+  html {
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 5rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  @layer base {
+    :where(button:enabled, a[href], summary) {
+      transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out, opacity 160ms ease-out;
+    }
+  }
+
+  :is(.ui-motion-action, .ui-motion-card) {
+    transition: translate 180ms ease-out, box-shadow 180ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+  }
+
+  .ui-motion-card:hover {
+    translate: 0 -2px;
+    box-shadow: 0 6px 14px rgb(14 32 76 / 12%);
+  }
+
+  .ui-motion-action:hover:not(:disabled, [aria-disabled="true"]) {
+    translate: 0 -1px;
+    box-shadow: 0 3px 8px rgb(14 32 76 / 16%);
+  }
+
+  :is(.ui-motion-action, .ui-motion-card):active {
+    translate: 0 0;
+  }
+
+  :is(.ui-motion-image, .demo-banner__image) {
+    transition: scale 240ms ease-out;
+  }
+
+  .ui-motion-card:hover .ui-motion-image,
+  .demo-banner:hover .demo-banner__image {
+    scale: 1.025;
   }
 }
 
@@ -23,4 +83,24 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+.seller-gold-hero {
+  background: radial-gradient(ellipse at 94% 0, #75522e, transparent 57%), linear-gradient(110deg, #142447 48%, #322a39);
+}
+
+.seller-gold-crown {
+  background: linear-gradient(145deg, #fff3bb, #e5aa42);
+  box-shadow: 0 0 2rem #eeb75260, inset 0 0 0 2px #fff5ce9e;
+  transform: rotate(-9deg);
+}
+
+.seller-gold-plan {
+  background: linear-gradient(140deg, #fffaee, white 65%);
+  box-shadow: inset 0 3px #e5b653, 0 8px 24px #aa721319;
+}
+
+.seller-chat {
+  height: min(46rem, calc(100dvh - var(--chat-header-height, 4rem) - var(--chat-nav-height, 0px) - 1.5rem));
+  min-height: 16rem;
 }

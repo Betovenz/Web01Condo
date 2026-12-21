@@ -8,7 +8,10 @@ import { SEED_LISTINGS } from './seedData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, 'data');
+const serveWeb = process.argv.includes('--serve-web');
+const DATA_DIR = process.env.CONDO_DATA_DIR || (serveWeb
+  ? path.join(__dirname, '..', '.demo-data')
+  : path.join(__dirname, 'data'));
 const DATA_FILE = path.join(DATA_DIR, 'listings.json');
 
 const app = express();
@@ -242,6 +245,21 @@ app.delete('/api/listings/:id', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`CondoHub API server running on http://localhost:${PORT}`);
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found' });
+});
+
+if (serveWeb) {
+  const webRoot = path.join(__dirname, '..', 'dist');
+  const index = path.join(webRoot, 'index.html');
+  await fs.access(index);
+  app.use(express.static(webRoot));
+  app.get('/{*route}', (req, res, next) => {
+    if (path.extname(req.path)) return next();
+    res.sendFile(index);
+  });
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`CondoHub ${serveWeb ? 'web and API' : 'API'} running on port ${PORT}`);
 });

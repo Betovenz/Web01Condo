@@ -1,4 +1,5 @@
-﻿import {
+import { useT } from '../i18n/language';
+import {
   AlertTriangle,
   Building2,
   CheckCircle2,
@@ -12,7 +13,6 @@
   ShieldCheck,
   Users,
   Wallet,
-  X,
   XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -25,7 +25,9 @@ import type {
   UserTier,
   WithdrawRequest,
 } from '../types/platform';
-import { formatBaht, formatThaiDate } from '../utils/format';
+import { ESCROW_STATUS, formatEscrowMoney as formatBaht, getWithdrawalBalances, maskBankAccount } from '../utils/escrow';
+import { formatThaiDate } from '../utils/format';
+import { SellerDialog } from './SellerDialog';
 
 interface AdminDashboardViewProps {
   listings: CondoListing[];
@@ -63,6 +65,7 @@ export function AdminDashboardView({
   onResetUserPassword,
   onUpdateUserCredits,
 }: AdminDashboardViewProps) {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   // Settings & User Account Management state
@@ -85,16 +88,16 @@ export function AdminDashboardView({
   const escrowHeldPool = escrowTxs
     .filter((t) => t.status === 'held' || t.status === 'disputed')
     .reduce((s, t) => s + t.amount, 0);
-  const escrowAvailablePool = escrowTxs
-    .filter((t) => t.status === 'available')
-    .reduce((s, t) => s + t.netAmount, 0);
-  const feeRevenue = escrowTxs.reduce((s, t) => s + t.feeAmount, 0);
+  const withdrawalBalances = getWithdrawalBalances(escrowTxs, withdrawRequests);
+  const escrowAvailablePool = Array.from(withdrawalBalances.values()).reduce((s, balance) => s + balance.available, 0);
+  const feeRevenue = escrowTxs.filter((t) => t.status === 'available' || t.status === 'withdrawn').reduce((s, t) => s + t.feeAmount, 0);
   const adsApprovedRevenue = adsTopUps
     .filter((t) => t.status === 'approved' || t.status === 'credited_error')
     .reduce((s, t) => s + t.amountBaht, 0);
   const adsSpentRevenue = campaigns.reduce((s, c) => s + c.costCredits, 0);
 
   const pendingWithdraws = withdrawRequests.filter((w) => w.status === 'pending');
+  const payoutTotal = pendingWithdraws.reduce((total, request) => total + request.amount, 0);
   const disputedTxs = escrowTxs.filter((t) => t.status === 'disputed');
   const pendingTopUps = adsTopUps.filter((t) => t.status === 'pending');
 
@@ -157,8 +160,34 @@ export function AdminDashboardView({
     setResetTargetUser(null);
   };
 
+  const accountTier = (user: AdminManagedUser) => (
+    <span className={`inline-block rounded-md px-2 py-1 text-xs font-bold uppercase ${user.tier === 'premium' ? 'bg-purple-100 text-purple-800' : user.tier === 'pro' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
+      {user.tier === 'free' ? 'Common' : user.tier}
+    </span>
+  );
+  const accountVerification = (user: AdminManagedUser) => user.sellerKyc?.status === 'verified' ? (
+    <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">
+      <CheckCircle2 aria-hidden="true" className="size-3 shrink-0" />{t('ยืนยันบัตร ปชช.')}
+    </span>
+  ) : user.sellerKyc?.status === 'pending' ? (
+    <span className="inline-block rounded-lg bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">{t('รอตรวจบัตร ปชช.')}</span>
+  ) : <span className="text-slate-600">{t('ยืนยัน OTP แล้ว')}</span>;
+  const accountPasswordStatus = (user: AdminManagedUser) => user.passwordUpdatedAt
+    ? t('รีเซ็ตเมื่อ {v0}', { v0: formatThaiDate(user.passwordUpdatedAt) })
+    : t('รหัสเดิมตั้งแต่สมัคร');
+  const accountActions = (user: AdminManagedUser) => (
+    <div className="flex flex-wrap gap-2 xl:justify-end">
+      <button type="button" onClick={() => handleOpenEditCreditModal(user)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-bold text-brand-800 hover:bg-brand-100">
+        <Coins aria-hidden="true" className="size-4 shrink-0" />{t('แก้เครดิต')}
+      </button>
+      <button type="button" onClick={() => handleOpenResetModal(user)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100">
+        <KeyRound aria-hidden="true" className="size-4 shrink-0" />{t('เปลี่ยนรหัสผ่าน')}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Header */}
       <div className="rounded-3xl bg-slate-900 p-6 text-white shadow-md">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -167,68 +196,13 @@ export function AdminDashboardView({
               <ShieldAlert className="h-4 w-4" />
               Admin Financial &amp; Ads Control Center
             </span>
-            <h2 className="mt-2 text-2xl font-extrabold">
-              ศูนย์จัดการการเงินแยกบัญชี · อนุมัติเติมแอด · บัญชีผู้ใช้
-            </h2>
-            <p className="mt-1 text-xs text-slate-300">
-              แยกบัญชีเงินลูกค้าในระบบกลาง (Escrow Pool) ออกจากรายได้ค่าธรรมเนียมและค่าโฆษณาอย่างชัดเจน
+            <h1 className="mt-2 text-2xl font-bold">
+              {t("จัดการเงินดีลและคำขอถอน")}
+            </h1>
+            <p className="listing-secondary mt-1 text-slate-200">
+              {t("ตรวจยอดเงินที่พักไว้ ยอดของผู้ขาย และรายการที่ต้องดำเนินการในเดโม")}
             </p>
           </div>
-        </div>
-      </div>
-
-      {/* Separated Financial KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-amber-800">
-            <span>บัญชีเงินพักลูกค้า (Escrow Pool)</span>
-            <ShieldCheck className="h-4 w-4 text-amber-600" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900">
-            {formatBaht(escrowHeldPool)}
-          </p>
-          <p className="mt-1 text-[11px] text-amber-700">
-            เงินรอส่งมอบผู้ขาย: {formatBaht(escrowAvailablePool)} (ห้ามปนกับรายได้เว็บ)
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
-            <span>รายได้แพลตฟอร์มสุทธิ</span>
-            <Coins className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-emerald-700">
-            {formatBaht(feeRevenue + adsApprovedRevenue)}
-          </p>
-          <p className="mt-1 text-[11px] text-emerald-700">
-            ค่าธรรมเนียม {formatBaht(feeRevenue)} + เติมแอด {formatBaht(adsApprovedRevenue)} (ใช้แอดแล้ว {adsSpentRevenue.toLocaleString()})
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-blue-800">
-            <span>คิวอนุมัติถอนเงิน / ข้อพิพาท</span>
-            <Scale className="h-4 w-4 text-blue-600" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-blue-700">
-            {pendingWithdraws.length} ถอน · {disputedTxs.length} พิพาท
-          </p>
-          <p className="mt-1 text-[11px] text-blue-700">
-            ตรวจสอบบัญชีผู้ขายก่อนอนุมัติโอน
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-rose-800">
-            <span>คิวอนุมัติการเติมแอด</span>
-            <CreditCard className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-rose-600">
-            {pendingTopUps.length} รายการรอตรวจ
-          </p>
-          <p className="mt-1 text-[11px] text-rose-700">
-            ตรวจสลิปและแก้ไขเครดิตผู้ใช้ได้ที่หน้า Setting
-          </p>
         </div>
       </div>
 
@@ -239,12 +213,12 @@ export function AdminDashboardView({
           onClick={() => setActiveTab('overview')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             activeTab === 'overview'
-              ? 'bg-slate-900 text-white'
+              ? 'bg-brand-600 text-white'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <Scale className="h-4 w-4" />
-          ภาพรวมการเงิน &amp; ข้อพิพาท
+          {t("ภาพรวมการเงิน & ข้อพิพาท")}
         </button>
 
         <button
@@ -252,12 +226,12 @@ export function AdminDashboardView({
           onClick={() => setActiveTab('payouts')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             activeTab === 'payouts'
-              ? 'bg-emerald-600 text-white'
+              ? 'bg-brand-600 text-white'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <Wallet className="h-4 w-4" />
-          อนุมัติถอนเงินดีล ({pendingWithdraws.length})
+          {t("อนุมัติถอนเงินดีล (")}{pendingWithdraws.length})
         </button>
 
         <button
@@ -265,12 +239,12 @@ export function AdminDashboardView({
           onClick={() => setActiveTab('ads_approval')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             activeTab === 'ads_approval'
-              ? 'bg-teal-600 text-white'
+              ? 'bg-brand-600 text-white'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <CreditCard className="h-4 w-4" />
-          อนุมัติการเติมแอด ({pendingTopUps.length})
+          {t("อนุมัติการเติมแอด (")}{pendingTopUps.length})
         </button>
 
         <button
@@ -278,12 +252,12 @@ export function AdminDashboardView({
           onClick={() => setActiveTab('listings')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             activeTab === 'listings'
-              ? 'bg-slate-900 text-white'
+              ? 'bg-brand-600 text-white'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <Building2 className="h-4 w-4" />
-          ประกาศทั้งหมด ({listings.length})
+          {t("ประกาศทั้งหมด (")}{listings.length})
         </button>
 
         <button
@@ -291,28 +265,83 @@ export function AdminDashboardView({
           onClick={() => setActiveTab('settings')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
             activeTab === 'settings'
-              ? 'bg-indigo-600 text-white'
+              ? 'bg-brand-600 text-white'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <Settings className="h-4 w-4" />
-          Setting · บัญชีผู้ใช้ ({users.length})
+          {t("Setting · บัญชีผู้ใช้ (")}{users.length})
         </button>
       </div>
 
       {/* ==================== TAB 1: OVERVIEW & DISPUTES ==================== */}
       {activeTab === 'overview' && (
+        <>
+      {/* Separated Financial KPIs */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+            <span>{t("บัญชีเงินพักลูกค้า (Escrow Pool)")}</span>
+            <ShieldCheck className="h-4 w-4 text-amber-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-slate-900">
+            {formatBaht(escrowHeldPool)}
+          </p>
+          <p className="mt-1 text-[11px] text-amber-700">
+            {t("ยอดสุทธิของผู้ขายที่ยังพร้อมถอน: ")}{formatBaht(escrowAvailablePool)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
+            <span>{t("ค่าธรรมเนียมและยอดเติมโฆษณา")}</span>
+            <Coins className="h-4 w-4 text-emerald-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-emerald-700">
+            {formatBaht(feeRevenue + adsApprovedRevenue)}
+          </p>
+          <p className="mt-1 text-[11px] text-emerald-700">
+            {t("ค่าธรรมเนียม ")}{formatBaht(feeRevenue)}{t(" + เติมแอด ")}{formatBaht(adsApprovedRevenue)}{t(" (ใช้แอดแล้ว ")}{adsSpentRevenue.toLocaleString()})
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-blue-800">
+            <span>{t("คิวอนุมัติถอนเงิน / ข้อพิพาท")}</span>
+            <Scale className="h-4 w-4 text-blue-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-blue-700">
+            {pendingWithdraws.length}{t(" ถอน · ")}{disputedTxs.length}{t(" พิพาท")}
+          </p>
+          <p className="mt-1 text-[11px] text-blue-700">
+            {t("ยอดรออนุมัติรวม ")}{formatBaht(payoutTotal)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-rose-800">
+            <span>{t("คิวอนุมัติการเติมแอด")}</span>
+            <CreditCard className="h-4 w-4 text-rose-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-rose-600">
+            {pendingTopUps.length}{t(" รายการรอตรวจ")}
+          </p>
+          <p className="mt-1 text-[11px] text-rose-700">
+            {t("ตรวจสลิปและแก้ไขเครดิตผู้ใช้ได้ที่หน้า Setting")}
+          </p>
+        </div>
+      </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Dispute Center */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-5">
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <AlertTriangle className="h-5 w-5 text-rose-600" />
-              ศูนย์ไกล่เกลี่ยข้อพิพาท ({disputedTxs.length})
+              {t("ศูนย์ไกล่เกลี่ยข้อพิพาท (")}{disputedTxs.length})
             </h3>
             <div className="mt-4 space-y-3">
               {disputedTxs.length === 0 ? (
                 <div className="rounded-2xl bg-slate-50 p-6 text-center text-xs text-slate-500">
-                  ไม่มีเคสข้อพิพาทค้างอยู่
+                  {t("ไม่มีเคสข้อพิพาทค้างอยู่")}
                 </div>
               ) : (
                 disputedTxs.map((tx) => (
@@ -320,28 +349,27 @@ export function AdminDashboardView({
                     key={tx.id}
                     className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4"
                   >
-                    <p className="text-sm font-bold text-slate-900">{tx.listingTitle}</p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      ผู้ซื้อ: {tx.buyerName} | ผู้ขาย: {tx.sellerName} |{' '}
-                      <strong>{formatBaht(tx.amount)}</strong>
-                    </p>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ESCROW_STATUS.disputed.tone}`}>{t(ESCROW_STATUS.disputed.label)}</span>
+                    <p className="listing-copy mt-2 font-bold text-slate-900">{tx.listingTitle}</p>
+                    <p className="listing-price mt-1 font-bold text-slate-950">{formatBaht(tx.amount)}</p>
+                    <p className="listing-secondary mt-1 text-slate-700">{t("ผู้ซื้อ: ")}{tx.buyerName}{t(" · ผู้ขาย: ")}{tx.sellerName}</p>
                     <p className="mt-1.5 rounded-lg border border-rose-100 bg-white p-2 text-xs text-rose-700">
-                      เหตุผล: {tx.note}
+                      {t("เหตุผล: ")}{tx.note}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => onResolveDispute(tx.id, 'refund')}
-                        className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+                        className="min-h-11 rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-900 hover:bg-rose-100 cursor-pointer"
                       >
-                        คืนเงินผู้ซื้อ (Refund)
+                        {t("ทบทวนการคืนเงิน")}
                       </button>
                       <button
                         type="button"
                         onClick={() => onResolveDispute(tx.id, 'release')}
-                        className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                        className="min-h-11 rounded-xl border border-brand-300 bg-white px-3 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-50 cursor-pointer"
                       >
-                        ปล่อยเงินให้ผู้ขาย (Release)
+                        {t("ทบทวนการปล่อยเงิน")}
                       </button>
                     </div>
                   </div>
@@ -351,20 +379,40 @@ export function AdminDashboardView({
           </div>
 
           {/* Escrow Ledger */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-7">
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <ShieldCheck className="h-5 w-5 text-teal-600" />
-              สมุดบัญชีเงินดีลคอนโด (Escrow Ledger)
+              <ShieldCheck className="h-5 w-5 text-brand-600" />
+              {t("สมุดบัญชีเงินดีลคอนโด (Escrow Ledger)")}
             </h3>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <ul className="mt-4 grid gap-2 xl:hidden">
+              {escrowTxs.map((tx) => {
+                const status = ESCROW_STATUS[tx.status];
+                const balance = withdrawalBalances.get(tx.id);
+                return (
+                  <li key={tx.id} className="min-w-0 rounded-xl border border-slate-200 p-3">
+                    <div className="flex flex-wrap items-start gap-1.5">
+                      <p className="flex-1 basis-full text-sm font-bold text-slate-900">{tx.listingTitle}</p>
+                      <span className={`rounded-full px-2 py-1 text-xs font-semibold ${status.tone}`}>{t(status.label)}</span>
+                    </div>
+                    <dl className="mt-2 space-y-1 text-sm">
+                      <div className="flex flex-wrap justify-between gap-x-2"><dt>{t("ยอดชำระรวม")}</dt><dd className="font-bold tabular-nums">{formatBaht(tx.amount)}</dd></div>
+                      <div className="flex flex-wrap justify-between gap-x-2"><dt>{tx.status === 'refunded' ? t("ยอดคืนผู้ซื้อ") : t("ยอดสุทธิผู้ขาย")}</dt><dd className="font-bold tabular-nums">{formatBaht(tx.status === 'refunded' ? tx.amount : tx.netAmount)}</dd></div>
+                      {balance && <div className="flex flex-wrap justify-between gap-x-2"><dt>{t("คงเหลือพร้อมถอน")}</dt><dd className="font-bold tabular-nums">{formatBaht(balance.available)}</dd></div>}
+                    </dl>
+                    {tx.decision && <p className="mt-2 text-xs text-slate-600">{t("บันทึกโดย ")}{tx.decision.by} · {formatThaiDate(tx.decision.at)}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-4 hidden max-w-full overflow-x-auto xl:block">
+              <table className="w-full min-w-[34rem] text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2 pr-3">ดีล / คู่สัญญา</th>
-                    <th className="py-2 pr-3">ยอดเต็ม</th>
-                    <th className="py-2 pr-3">ค่าธรรมเนียมเว็บ</th>
-                    <th className="py-2 pr-3">สุทธิผู้ขาย</th>
-                    <th className="py-2">สถานะ</th>
+                    <th className="py-2 pr-3">{t("ดีล / คู่สัญญา")}</th>
+                    <th className="py-2 pr-3">{t("ยอดเต็ม")}</th>
+                    <th className="py-2 pr-3">{t("ค่าธรรมเนียมเว็บ")}</th>
+                    <th className="py-2 pr-3">{t("สุทธิผู้ขาย")}</th>
+                    <th className="py-2">{t("สถานะ")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -375,29 +423,23 @@ export function AdminDashboardView({
                         <p className="text-[11px] text-slate-500">
                           {tx.buyerName} → {tx.sellerName}
                         </p>
+                        {tx.decision && <p className="mt-1 text-xs text-slate-600">{tx.decision.by} · {formatThaiDate(tx.decision.at)}</p>}
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-slate-900">
                         {formatBaht(tx.amount)}
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-emerald-700">
-                        +{formatBaht(tx.feeAmount)} ({tx.feeRate}%)
+                        {tx.status === 'refunded' ? '—' : `${formatBaht(tx.feeAmount)} (${tx.feeRate}%)`}
                       </td>
                       <td className="py-2.5 pr-3 font-bold text-slate-900">
-                        {formatBaht(tx.netAmount)}
+                        {tx.status === 'refunded' ? '—' : formatBaht(tx.netAmount)}
+                        {withdrawalBalances.has(tx.id) && <p className="mt-1 text-xs font-normal text-slate-600">{t("พร้อมถอน ")}{formatBaht(withdrawalBalances.get(tx.id)?.available ?? 0)}</p>}
                       </td>
                       <td className="py-2.5">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                            tx.status === 'held'
-                              ? 'bg-amber-100 text-amber-800'
-                              : tx.status === 'available'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : tx.status === 'disputed'
-                                  ? 'bg-rose-100 text-rose-800'
-                                  : 'bg-slate-100 text-slate-700'
-                          }`}
+                          className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${ESCROW_STATUS[tx.status].tone}`}
                         >
-                          {tx.status}
+                          {t(ESCROW_STATUS[tx.status].label)}
                         </span>
                       </td>
                     </tr>
@@ -407,6 +449,7 @@ export function AdminDashboardView({
             </div>
           </div>
         </div>
+        </>
       )}
 
       {/* ==================== TAB 2: PAYOUT APPROVAL ==================== */}
@@ -414,10 +457,10 @@ export function AdminDashboardView({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <Wallet className="h-5 w-5 text-emerald-600" />
-            คิวอนุมัติคำขอถอนเงินดีลเข้าบัญชีธนาคารผู้ขาย (Payout Approval)
+            {t("คิวอนุมัติคำขอถอนเงินดีลเข้าบัญชีธนาคารผู้ขาย (Payout Approval)")}
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            ตรวจสอบชื่อบัญชีให้ตรงกับบัตรประชาชนผู้ขาย (KYC) ก่อนกดอนุมัติโอนเงิน
+          <p className="listing-secondary mt-1 text-slate-700">
+            {t("รออนุมัติ ")}{pendingWithdraws.length}{t(" รายการ · ยอดรวม ")}{formatBaht(payoutTotal)}
           </p>
 
           <div className="mt-4 space-y-3">
@@ -426,27 +469,25 @@ export function AdminDashboardView({
                 key={wd.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4"
               >
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900">
-                    {wd.sellerName} · {formatBaht(wd.amount)}
+                    {wd.sellerName}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {wd.bankName} | {wd.accountNo} ({wd.accountName}) ·{' '}
-                    {formatThaiDate(wd.createdAt)}
+                  <p className="listing-price font-bold text-slate-950">{formatBaht(wd.amount)}</p>
+                  <p className="listing-secondary text-slate-700">
+                    {wd.bankName} · {maskBankAccount(wd.accountNo)} · {wd.accountName}
                   </p>
+                  <p className="mt-1 text-xs text-slate-600">{t("ส่งเมื่อ ")}{formatThaiDate(wd.createdAt)}{wd.approvedAt && ` · อนุมัติเมื่อ ${formatThaiDate(wd.approvedAt)}`}{wd.approvedBy && ` โดย ${wd.approvedBy}`}</p>
                 </div>
                 {wd.status === 'pending' ? (
-                  <button
-                    type="button"
-                    onClick={() => onApproveWithdraw(wd.id)}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
-                  >
-                    อนุมัติโอนเงิน
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">{t("รออนุมัติ")}</span>
+                    <button type="button" onClick={() => onApproveWithdraw(wd.id)} className="min-h-11 rounded-xl bg-brand-800 px-3 py-2 text-sm font-bold text-white hover:bg-brand-900 cursor-pointer">{t("ทบทวนคำขอถอน")}</button>
+                  </div>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    โอนสำเร็จแล้ว
+                    {t("อนุมัติคำขอแล้ว")}
                   </span>
                 )}
               </div>
@@ -461,11 +502,11 @@ export function AdminDashboardView({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div>
               <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <CreditCard className="h-5 w-5 text-teal-600" />
-                หน้าอนุมัติการเติมเครดิตยิงแอด (Ads Top-Up Approval)
+                <CreditCard className="h-5 w-5 text-brand-600" />
+                {t("หน้าอนุมัติการเติมเครดิตยิงแอด (Ads Top-Up Approval)")}
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                ตรวจยอดเงินเข้าจากสลิป QR PromptPay / โอนธนาคาร ก่อนปล่อยเครดิตเข้ากระเป๋าโฆษณา
+                {t("ตรวจยอดเงินเข้าจากสลิป QR PromptPay / โอนธนาคาร ก่อนปล่อยเครดิตเข้ากระเป๋าโฆษณา")}
               </p>
             </div>
           </div>
@@ -496,20 +537,20 @@ export function AdminDashboardView({
                       }`}
                     >
                       {req.status === 'approved'
-                        ? 'อนุมัติ & เข้าเครดิตแล้ว'
+                        ? t("อนุมัติ & เข้าเครดิตแล้ว")
                         : req.status === 'pending'
-                          ? 'รอตรวจสลิปอนุมัติ'
+                          ? t("รอตรวจสลิปอนุมัติ")
                           : req.status === 'credited_error'
-                            ? 'อนุมัติแล้วแต่เครดิตไม่เข้า!'
-                            : 'ปฏิเสธสลิป'}
+                            ? t("อนุมัติแล้วแต่เครดิตไม่เข้า!")
+                            : t("ปฏิเสธสลิป")}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600">
-                    ยอดโอน: <strong className="text-teal-700">{formatBaht(req.amountBaht)}</strong>{' '}
-                    → รับ <strong>{req.credits.toLocaleString()} เครดิต</strong> · ช่องทาง: {req.paymentMethod} · เลขสลิป: <code>{req.slipRef}</code>
+                    {t("ยอดโอน: ")}<strong className="text-brand-700">{formatBaht(req.amountBaht)}</strong>{' '}
+                    {t("→ รับ ")}<strong>{req.credits.toLocaleString()}{t(" เครดิต")}</strong>{t(" · ช่องทาง: ")}{req.paymentMethod}{t(" · เลขสลิป: ")}<code>{req.slipRef}</code>
                   </p>
                   {req.note && (
-                    <p className="text-[11px] text-slate-500">หมายเหตุ: {req.note}</p>
+                    <p className="text-[11px] text-slate-500">{t("หมายเหตุ: ")}{req.note}</p>
                   )}
                 </div>
 
@@ -519,10 +560,10 @@ export function AdminDashboardView({
                       <button
                         type="button"
                         onClick={() => onApproveAdsTopUp(req.id)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-700 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-700 cursor-pointer"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        อนุมัติเติมเครดิต
+                        {t("อนุมัติเติมเครดิต")}
                       </button>
                       <button
                         type="button"
@@ -530,7 +571,7 @@ export function AdminDashboardView({
                         className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        ปฏิเสธ
+                        {t("ปฏิเสธ")}
                       </button>
                     </>
                   )}
@@ -540,7 +581,7 @@ export function AdminDashboardView({
                       onClick={() => setActiveTab('settings')}
                       className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
                     >
-                      ไปแก้เครดิตในหน้าบัญชี →
+                      {t("ไปแก้เครดิตในหน้าบัญชี →")}
                     </button>
                   )}
                 </div>
@@ -552,19 +593,30 @@ export function AdminDashboardView({
 
       {/* ==================== TAB 4: LISTING MODERATION ==================== */}
       {activeTab === 'listings' && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
           <h3 className="text-base font-bold text-slate-900">
-            ประกาศคอนโดในระบบทั้งหมด ({listings.length} รายการ)
+            {t("ประกาศคอนโดในระบบทั้งหมด (")}{listings.length}{t(" รายการ)")}
           </h3>
-          <div className="mt-3 overflow-x-auto">
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 md:hidden">
+            {listings.map((item) => <li key={item.id} className="min-w-0 rounded-xl border border-slate-200 p-3">
+              <h4 className="text-base font-bold text-slate-900">{item.projectName}</h4>
+              <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                <div><dt className="text-slate-600">{t('ประเภท')}</dt><dd>{t(item.type === 'sale' ? 'ขาย' : 'ให้เช่า')}</dd></div>
+                <div><dt className="text-slate-600">{t('ราคา')}</dt><dd className="font-bold text-brand-800">{formatBaht(item.price)}</dd></div>
+                <div><dt className="text-slate-600">{t('สถานะแอด')}</dt><dd className="uppercase">{item.boostTier ?? t('ปกติ')}</dd></div>
+                <div><dt className="text-slate-600">{t('ยืนยันตัวตน')}</dt><dd>{t(item.isVerified ? 'ยืนยันตัวตน' : 'รอตรวจ')}</dd></div>
+              </dl>
+            </li>)}
+          </ul>
+          <div className="mt-3 hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-4">โครงการ / หัวข้อ</th>
-                  <th className="py-2 pr-4">ประเภท</th>
-                  <th className="py-2 pr-4">ราคา</th>
-                  <th className="py-2 pr-4">สถานะแอด</th>
-                  <th className="py-2">ยืนยันตัวตน</th>
+                  <th className="py-2 pr-4">{t("โครงการ / หัวข้อ")}</th>
+                  <th className="py-2 pr-4">{t("ประเภท")}</th>
+                  <th className="py-2 pr-4">{t("ราคา")}</th>
+                  <th className="py-2 pr-4">{t("สถานะแอด")}</th>
+                  <th className="py-2">{t("ยืนยันตัวตน")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -574,22 +626,22 @@ export function AdminDashboardView({
                       {item.projectName}
                     </td>
                     <td className="py-2.5 pr-4">
-                      {item.type === 'sale' ? 'ขาย' : 'ให้เช่า'}
+                      {item.type === 'sale' ? t("ขาย") : t("ให้เช่า")}
                     </td>
-                    <td className="py-2.5 pr-4 font-bold text-teal-700">
+                    <td className="py-2.5 pr-4 font-bold text-brand-700">
                       {formatBaht(item.price)}
                     </td>
                     <td className="py-2.5 pr-4">
                       {item.boostTier ? (
-                        <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[11px] font-bold uppercase text-teal-700">
+                        <span className="rounded-md bg-brand-100 px-2 py-0.5 text-[11px] font-bold uppercase text-brand-700">
                           {item.boostTier}
                         </span>
                       ) : (
-                        <span className="text-slate-400">ปกติ</span>
+                        <span className="text-slate-400">{t("ปกติ")}</span>
                       )}
                     </td>
                     <td className="py-2.5 font-semibold text-emerald-600">
-                      {item.isVerified ? 'Verified' : 'รอตรวจ'}
+                      {item.isVerified ? t('ยืนยันตัวตน') : t("รอตรวจ")}
                     </td>
                   </tr>
                 ))}
@@ -603,19 +655,19 @@ export function AdminDashboardView({
       {activeTab === 'settings' && (
         <div className="space-y-6">
           {/* System Security Toggles */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
             <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Settings className="h-5 w-5 text-indigo-600" />
-              ตั้งค่าระบบและความปลอดภัยแพลตฟอร์ม
+              {t("ตั้งค่าระบบและความปลอดภัยแพลตฟอร์ม")}
             </h3>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                 <div>
                   <p className="text-xs font-bold text-slate-900">
-                    บังคับยืนยันบัตรประชาชนผู้ขาย (KYC) ก่อนถอนเงินดีล
+                    {t("บังคับยืนยันบัตรประชาชนผู้ขาย (KYC) ก่อนถอนเงินดีล")}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    ชื่อบัญชีธนาคารต้องตรงกับบัตรประชาชนที่อนุมัติแล้ว
+                    {t("ชื่อบัญชีธนาคารต้องตรงกับบัตรประชาชนที่อนุมัติแล้ว")}
                   </p>
                 </div>
                 <input
@@ -629,10 +681,10 @@ export function AdminDashboardView({
               <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                 <div>
                   <p className="text-xs font-bold text-slate-900">
-                    ล็อก 1 เบอร์โทรศัพท์ OTP = 1 บัญชีผู้ใช้
+                    {t("ล็อก 1 เบอร์โทรศัพท์ OTP = 1 บัญชีผู้ใช้")}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    ป้องกันการสมัครซ้ำและสแปมประกาศในระบบ
+                    {t("ป้องกันการสมัครซ้ำและสแปมประกาศในระบบ")}
                   </p>
                 </div>
                 <input
@@ -646,37 +698,38 @@ export function AdminDashboardView({
           </div>
 
           {/* All Accounts Directory & Password Reset */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  <Users className="h-5 w-5 text-teal-600" />
-                  บัญชีผู้ใช้ทั้งหมดในระบบ ({filteredUsers.length} / {users.length} บัญชี)
+                  <Users className="h-5 w-5 text-brand-600" />
+                  {t("บัญชีผู้ใช้ทั้งหมดในระบบ (")}{filteredUsers.length} / {users.length}{t(" บัญชี)")}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  ค้นหาจาก Username, ชื่อ, อีเมล หรือเบอร์โทร เพื่อตรวจสอบและเปลี่ยนรหัสผ่านให้ผู้ใช้
+                  {t("ค้นหาจาก Username, ชื่อ, อีเมล หรือเบอร์โทร เพื่อตรวจสอบและเปลี่ยนรหัสผ่านให้ผู้ใช้")}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-indigo-500 focus-within:bg-white">
-                  <Search className="h-4 w-4 text-slate-400" />
+                <div className="flex min-w-0 max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:border-indigo-500 focus-within:bg-white">
+                  <Search className="h-4 w-4 shrink-0 text-slate-400" />
                   <input
                     type="text"
                     value={userSearch}
+                    aria-label={t("ค้นหาชื่อ, @username, อีเมล, เบอร์...")}
                     onChange={(e) => setUserSearch(e.target.value)}
-                    placeholder="ค้นหาชื่อ, @username, อีเมล, เบอร์..."
-                    className="w-56 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    placeholder={t("ค้นหาชื่อ, @username, อีเมล, เบอร์...")}
+                    className="w-44 min-w-0 max-w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none sm:w-56"
                   />
                 </div>
 
                 <select
                   value={userTierFilter}
                   onChange={(e) => setUserTierFilter(e.target.value as 'all' | UserTier)}
-                  aria-label="กรองตามแพ็กเกจ"
+                  aria-label={t("กรองตามแพ็กเกจ")}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
                 >
-                  <option value="all">ทุกแพ็กเกจ</option>
+                  <option value="all">{t("ทุกแพ็กเกจ")}</option>
                   <option value="free">Common</option>
                   <option value="pro">Pro</option>
                   <option value="premium">Premium</option>
@@ -684,24 +737,40 @@ export function AdminDashboardView({
               </div>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:hidden">
+              {filteredUsers.length === 0 && <li className="py-3 text-sm text-slate-600">{t('ไม่พบบัญชีผู้ใช้ที่ตรงกับคำค้นหา')}</li>}
+              {filteredUsers.map((user) => <li key={user.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0"><h4 className="text-base font-bold text-slate-900">{user.displayName}</h4><p dir="ltr" className="text-left text-sm text-slate-600">@{user.username}</p></div>
+                  {accountTier(user)}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-2 gap-y-2 text-sm">
+                  <div className="col-span-2 min-w-0"><dt className="text-slate-600">{t('อีเมล & เบอร์โทร')}</dt><dd dir="ltr" className="text-left"><span className="block">{user.email}</span><span className="block">{user.phone}</span></dd></div>
+                  <div className="min-w-0"><dt className="text-slate-600">{t('เครดิตแอดคงเหลือ')}</dt><dd className="font-bold text-brand-800 tabular-nums">{user.adsCredits.toLocaleString()}</dd></div>
+                  <div className="min-w-0"><dt className="text-slate-600">{t('ยืนยันตัวตน (KYC)')}</dt><dd>{accountVerification(user)}</dd></div>
+                  <div className="col-span-2 min-w-0"><dt className="text-slate-600">{t('อัปเดตรหัสล่าสุด')}</dt><dd>{accountPasswordStatus(user)}</dd></div>
+                </dl>
+                {accountActions(user)}
+              </li>)}
+            </ul>
+            <div className="mt-4 hidden overflow-x-auto xl:block">
+              <table className="w-full min-w-[63rem] text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2.5 pr-4">ผู้ใช้ / Username</th>
-                    <th className="py-2.5 pr-4">อีเมล &amp; เบอร์โทร</th>
-                    <th className="py-2.5 pr-4">แพ็กเกจ</th>
-                    <th className="py-2.5 pr-4">เครดิตแอดคงเหลือ</th>
-                    <th className="py-2.5 pr-4">ยืนยันตัวตน (KYC)</th>
-                    <th className="py-2.5 pr-4">อัปเดตรหัสล่าสุด</th>
-                    <th className="py-2.5 text-right">จัดการบัญชี</th>
+                    <th className="py-2.5 pr-4">{t("ผู้ใช้ / Username")}</th>
+                    <th className="py-2.5 pr-4">{t("อีเมล & เบอร์โทร")}</th>
+                    <th className="py-2.5 pr-4">{t("แพ็กเกจ")}</th>
+                    <th className="py-2.5 pr-4">{t("เครดิตแอดคงเหลือ")}</th>
+                    <th className="py-2.5 pr-4">{t("ยืนยันตัวตน (KYC)")}</th>
+                    <th className="py-2.5 pr-4">{t("อัปเดตรหัสล่าสุด")}</th>
+                    <th className="py-2.5 text-right">{t("จัดการบัญชี")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredUsers.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-slate-500">
-                        ไม่พบบัญชีผู้ใช้ที่ตรงกับคำค้นหา
+                        {t("ไม่พบบัญชีผู้ใช้ที่ตรงกับคำค้นหา")}
                       </td>
                     </tr>
                   ) : (
@@ -715,64 +784,11 @@ export function AdminDashboardView({
                           <p className="text-slate-700">{u.email}</p>
                           <p className="text-[11px] text-slate-500">{u.phone}</p>
                         </td>
-                        <td className="py-3 pr-4">
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold uppercase ${
-                              u.tier === 'premium'
-                                ? 'bg-purple-100 text-purple-800'
-                                : u.tier === 'pro'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {u.tier === 'free' ? 'Common' : u.tier}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-extrabold text-teal-700">
-                            <Coins className="h-3.5 w-3.5 text-teal-600" />
-                            {u.adsCredits.toLocaleString()}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-4">
-                          {u.sellerKyc?.status === 'verified' ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" />
-                              ยืนยันบัตร ปชช.
-                            </span>
-                          ) : u.sellerKyc?.status === 'pending' ? (
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                              รอตรวจบัตร ปชช.
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">ยืนยัน OTP แล้ว</span>
-                          )}
-                        </td>
-                        <td className="py-3 pr-4 text-[11px] text-slate-500">
-                          {u.passwordUpdatedAt
-                            ? `รีเซ็ตเมื่อ ${formatThaiDate(u.passwordUpdatedAt)}`
-                            : 'รหัสเดิมตั้งแต่สมัคร'}
-                        </td>
-                        <td className="py-3 text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditCreditModal(u)}
-                              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 transition hover:bg-teal-600 hover:text-white cursor-pointer"
-                            >
-                              <Coins className="h-3.5 w-3.5 shrink-0" />
-                              แก้เครดิต
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenResetModal(u)}
-                              className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-600 hover:text-white cursor-pointer"
-                            >
-                              <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                              เปลี่ยนรหัสผ่าน
-                            </button>
-                          </div>
-                        </td>
+                        <td className="py-3 pr-4">{accountTier(u)}</td>
+                        <td className="py-3 pr-4 font-bold text-brand-800 tabular-nums">{u.adsCredits.toLocaleString()}</td>
+                        <td className="py-3 pr-4">{accountVerification(u)}</td>
+                        <td className="py-3 pr-4 text-xs text-slate-600">{accountPasswordStatus(u)}</td>
+                        <td className="py-3">{accountActions(u)}</td>
                       </tr>
                     ))
                   )}
@@ -785,208 +801,168 @@ export function AdminDashboardView({
 
       {/* Password Reset Modal */}
       {resetTargetUser && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm"
-          onClick={() => setResetTargetUser(null)}
-        >
-          <div
-            className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-5 py-4 text-white">
-              <div className="flex items-center gap-2">
-                <KeyRound className="h-5 w-5 text-indigo-400" />
-                <h3 className="text-sm font-bold">เปลี่ยนรหัสผ่านให้ผู้ใช้</h3>
+        <SellerDialog title={t("เปลี่ยนรหัสผ่านให้ผู้ใช้")} onClose={() => setResetTargetUser(null)}>
+          <form onSubmit={handleConfirmResetPassword} className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+              <p className="font-bold text-slate-900">{resetTargetUser.displayName}</p>
+              <p className="text-slate-500">
+                @{resetTargetUser.username} · {resetTargetUser.email} · {resetTargetUser.phone}
+              </p>
+            </div>
+
+            <div>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="admin-new-password" className="text-xs font-semibold text-slate-600">
+                  {t("รหัสผ่านใหม่")}
+                </label>
+                <button
+                  type="button"
+                  onClick={handleGenerateTempPassword}
+                  className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  {t("สุ่มรหัสชั่วคราว")}
+                </button>
               </div>
+              <input
+                id="admin-new-password"
+                type="text"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                placeholder={t("อย่างน้อย 6 ตัวอักษร")}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="admin-confirm-password" className="mb-1 block text-xs font-semibold text-slate-600">
+                {t("ยืนยันรหัสผ่านใหม่")}
+              </label>
+              <input
+                id="admin-confirm-password"
+                type="text"
+                value={confirmUserPassword}
+                onChange={(e) => setConfirmUserPassword(e.target.value)}
+                placeholder={t("พิมพ์รหัสผ่านใหม่อีกครั้ง")}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={forceChangeNextLogin}
+                onChange={(e) => setForceChangeNextLogin(e.target.checked)}
+                className="h-4 w-4 rounded text-indigo-600"
+              />
+              {t("บังคับให้ผู้ใช้เปลี่ยนรหัสผ่านเองเมื่อเข้าสู่ระบบครั้งถัดไป")}
+            </label>
+
+            {passwordError && (
+              <p className="text-xs font-semibold text-rose-600">{passwordError}</p>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setResetTargetUser(null)}
-                className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                {t("ยกเลิก")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+              >
+                {t("บันทึกรหัสผ่านใหม่")}
               </button>
             </div>
-
-            <form onSubmit={handleConfirmResetPassword} className="space-y-4 p-5">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                <p className="font-bold text-slate-900">{resetTargetUser.displayName}</p>
-                <p className="text-slate-500">
-                  @{resetTargetUser.username} · {resetTargetUser.email} · {resetTargetUser.phone}
-                </p>
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-600">
-                    รหัสผ่านใหม่
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGenerateTempPassword}
-                    className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
-                  >
-                    สุ่มรหัสชั่วคราว
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
-                  placeholder="อย่างน้อย 6 ตัวอักษร"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  ยืนยันรหัสผ่านใหม่
-                </label>
-                <input
-                  type="text"
-                  value={confirmUserPassword}
-                  onChange={(e) => setConfirmUserPassword(e.target.value)}
-                  placeholder="พิมพ์รหัสผ่านใหม่อีกครั้ง"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={forceChangeNextLogin}
-                  onChange={(e) => setForceChangeNextLogin(e.target.checked)}
-                  className="h-4 w-4 rounded text-indigo-600"
-                />
-                บังคับให้ผู้ใช้เปลี่ยนรหัสผ่านเองเมื่อเข้าสู่ระบบครั้งถัดไป
-              </label>
-
-              {passwordError && (
-                <p className="text-xs font-semibold text-rose-600">{passwordError}</p>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setResetTargetUser(null)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
-                >
-                  บันทึกรหัสผ่านใหม่
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </SellerDialog>
       )}
 
       {/* Edit User Ads Credits Modal */}
       {editCreditUser && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm"
-          onClick={() => setEditCreditUser(null)}
-        >
-          <div
-            className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-5 py-4 text-white">
-              <div className="flex items-center gap-2">
-                <Coins className="h-5 w-5 text-teal-400" />
-                <h3 className="text-sm font-bold">แก้ไขเครดิตแอดของผู้ใช้</h3>
+        <SellerDialog title={t("แก้ไขเครดิตแอดของผู้ใช้")} onClose={() => setEditCreditUser(null)}>
+          <form onSubmit={handleConfirmEditCredits} className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+              <div>
+                <p className="font-bold text-slate-900">{editCreditUser.displayName}</p>
+                <p className="text-slate-500">@{editCreditUser.username}</p>
               </div>
+              <div className="text-right">
+                <p className="text-[11px] text-slate-500">{t("เครดิตปัจจุบัน")}</p>
+                <p className="text-sm font-extrabold text-brand-700">
+                  {editCreditUser.adsCredits.toLocaleString()}{t(" เครดิต")}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="admin-new-credits" className="text-xs font-semibold text-slate-600">
+                  {t("ยอดเครดิตแอดใหม่")}
+                </label>
+                <div className="flex gap-1">
+                  {[500, 1500, 3000].map((add) => (
+                    <button
+                      key={add}
+                      type="button"
+                      onClick={() =>
+                        setEditCreditValue(
+                          String((Number(editCreditValue) || 0) + add)
+                        )
+                      }
+                      className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 hover:bg-brand-100 cursor-pointer"
+                    >
+                      +{add.toLocaleString()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                id="admin-new-credits"
+                type="number"
+                min={0}
+                value={editCreditValue}
+                onChange={(e) => setEditCreditValue(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-extrabold text-brand-700 focus:border-brand-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="admin-credit-reason" className="mb-1 block text-xs font-semibold text-slate-600">
+                {t("หมายเหตุ / เหตุผลในการแก้ไข")}
+              </label>
+              <input
+                id="admin-credit-reason"
+                type="text"
+                value={editCreditReason}
+                onChange={(e) => setEditCreditReason(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none"
+                required
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setEditCreditUser(null)}
-                className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                {t("ยกเลิก")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700 cursor-pointer"
+              >
+                {t("บันทึกเครดิตใหม่")}
               </button>
             </div>
-
-            <form onSubmit={handleConfirmEditCredits} className="space-y-4 p-5">
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                <div>
-                  <p className="font-bold text-slate-900">{editCreditUser.displayName}</p>
-                  <p className="text-slate-500">@{editCreditUser.username}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] text-slate-500">เครดิตปัจจุบัน</p>
-                  <p className="text-sm font-extrabold text-teal-700">
-                    {editCreditUser.adsCredits.toLocaleString()} เครดิต
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-600">
-                    ยอดเครดิตแอดใหม่
-                  </label>
-                  <div className="flex gap-1">
-                    {[500, 1500, 3000].map((add) => (
-                      <button
-                        key={add}
-                        type="button"
-                        onClick={() =>
-                          setEditCreditValue(
-                            String((Number(editCreditValue) || 0) + add)
-                          )
-                        }
-                        className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 hover:bg-teal-100 cursor-pointer"
-                      >
-                        +{add.toLocaleString()}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  value={editCreditValue}
-                  onChange={(e) => setEditCreditValue(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-extrabold text-teal-700 focus:border-teal-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  หมายเหตุ / เหตุผลในการแก้ไข
-                </label>
-                <input
-                  type="text"
-                  value={editCreditReason}
-                  onChange={(e) => setEditCreditReason(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-teal-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setEditCreditUser(null)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-bold text-white hover:bg-teal-700 cursor-pointer"
-                >
-                  บันทึกเครดิตใหม่
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </SellerDialog>
       )}
     </div>
   );

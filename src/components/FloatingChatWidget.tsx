@@ -1,3 +1,4 @@
+import { useT } from '../i18n/language';
 import {
   CalendarClock,
   CheckCircle2,
@@ -41,6 +42,7 @@ export function FloatingChatWidget({
   onConfirmHandover,
   onOpenFullChat,
 }: FloatingChatWidgetProps) {
+  const t = useT();
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
   const [showOfferModal, setShowOfferModal] = useState(false);
@@ -84,11 +86,11 @@ export function FloatingChatWidget({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        aria-label="แชทคุยด่วน"
-        className="fixed bottom-[68px] right-3 z-30 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-teal-600 text-xs font-bold text-white shadow-xl shadow-teal-900/25 transition-all hover:scale-[1.02] hover:bg-teal-700 cursor-pointer sm:h-auto sm:w-auto sm:px-4 sm:py-3 sm:text-sm lg:bottom-5 lg:right-5 lg:z-40"
+        aria-label={t("แชทคุยด่วน")}
+        className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-brand-600 text-xs font-bold text-white shadow-xl shadow-brand-900/25 transition-all hover:scale-[1.02] hover:bg-brand-700 cursor-pointer sm:h-auto sm:w-auto sm:px-4 sm:py-3 sm:text-sm lg:bottom-5 lg:right-5 lg:z-40"
       >
         <MessageSquare className="h-5 w-5" />
-        <span className="hidden sm:inline">แชทคุยด่วน</span>
+        <span className="hidden sm:inline">{t("แชทคุยด่วน")}</span>
         {unreadTotal > 0 && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-extrabold text-white sm:static">
             {unreadTotal}
@@ -99,21 +101,21 @@ export function FloatingChatWidget({
   }
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 flex h-[480px] max-h-[82vh] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:bottom-5 sm:right-5 sm:h-[520px] sm:w-[540px]">
+    <div className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 flex h-[480px] max-h-[calc(100dvh-10rem-env(safe-area-inset-bottom))] w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:right-5 sm:h-[520px] sm:w-[540px] lg:bottom-5 lg:max-h-[82dvh]">
       {/* Main Widget Body (Style 2: Split Mini-Inbox) */}
       <div className="flex min-h-0 flex-1">
         {/* Left Thread Inbox Sidebar */}
         <div className="flex w-14 shrink-0 flex-col border-r border-slate-200 bg-slate-50 sm:w-44">
           <div className="flex items-center justify-center border-b border-slate-200 px-2 py-2.5 sm:justify-between sm:px-3">
             <span className="hidden text-xs font-bold text-slate-800 sm:inline">
-              แชท ({threads.length})
+              {t("แชท (")}{threads.length})
             </span>
             {unreadTotal > 0 ? (
               <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {unreadTotal}
               </span>
             ) : (
-              <MessageSquare className="h-3.5 w-3.5 text-teal-600 sm:hidden" />
+              <MessageSquare className="h-3.5 w-3.5 text-brand-600 sm:hidden" />
             )}
           </div>
           <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
@@ -126,7 +128,7 @@ export function FloatingChatWidget({
                   onClick={() => onSelectThread(t.id)}
                   title={`${t.listingProject} (${t.buyerName})`}
                   className={`flex w-full items-center justify-center gap-2 px-1.5 py-2.5 text-left transition cursor-pointer sm:justify-start sm:px-2.5 ${
-                    active ? 'bg-teal-50 border-l-2 border-teal-600' : 'hover:bg-white'
+                    active ? 'bg-brand-50 border-l-2 border-brand-600' : 'hover:bg-white'
                   }`}
                 >
                   <img
@@ -175,16 +177,16 @@ export function FloatingChatWidget({
                         }`}
                       >
                         {relatedTx.status === 'held'
-                          ? 'Escrow พักเงิน'
+                          ? t("Escrow พักเงิน")
                           : relatedTx.status === 'available' || relatedTx.status === 'withdrawn'
-                            ? 'ปล่อยเงินแล้ว'
-                            : 'ตรวจสอบ'}
+                            ? t("ปล่อยเงินแล้ว")
+                            : t("ตรวจสอบ")}
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-[11px] font-semibold text-teal-700">
+                  <p className="truncate text-[11px] font-semibold text-brand-700">
                     {formatBaht(activeThread.listingPrice)}
-                    {activeThread.listingType === 'rent' ? '/ด.' : ''} · {activeThread.buyerName}
+                    {activeThread.listingType === 'rent' ? t("/ด.") : ''} · {activeThread.buyerName}
                   </p>
                 </div>
               </div>
@@ -194,7 +196,7 @@ export function FloatingChatWidget({
               <button
                 type="button"
                 onClick={onOpenFullChat}
-                title="เปิดหน้าแชทเต็ม"
+                title={t("เปิดหน้าแชทเต็ม")}
                 className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -202,8 +204,8 @@ export function FloatingChatWidget({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                title="พับหน้าต่างแชท"
-                aria-label="พับหน้าต่างแชท"
+                title={t("พับหน้าต่างแชท")}
+                aria-label={t("พับหน้าต่างแชท")}
                 className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <Minus className="h-4 w-4" />
@@ -212,7 +214,7 @@ export function FloatingChatWidget({
           </div>
 
           {/* Messages */}
-          <div className="flex-1 space-y-2.5 overflow-y-auto bg-slate-50/70 p-3.5">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto bg-slate-50/70 p-3.5">
             {activeThread ? (
               <>
                 {activeThread.messages.map((msg) => {
@@ -237,13 +239,13 @@ export function FloatingChatWidget({
                       <div
                         className={`max-w-[82%] rounded-2xl px-3 py-2 text-xs shadow-xs ${
                           isMe
-                            ? 'bg-teal-600 text-white'
+                            ? 'bg-brand-600 text-white'
                             : 'border border-slate-200 bg-white text-slate-800'
                         }`}
                       >
                         <p
                           className={`text-[10px] font-bold ${
-                            isMe ? 'text-teal-100' : 'text-slate-400'
+                            isMe ? 'text-brand-100' : 'text-slate-400'
                           }`}
                         >
                           {msg.senderName} · {msg.timestamp}
@@ -276,7 +278,7 @@ export function FloatingChatWidget({
               </>
             ) : (
               <p className="py-10 text-center text-xs text-slate-400">
-                ยังไม่มีประวัติแชท
+                {t("ยังไม่มีประวัติแชท")}
               </p>
             )}
           </div>
@@ -290,17 +292,17 @@ export function FloatingChatWidget({
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
               >
                 <Tag className="h-3 w-3" />
-                ยื่นข้อเสนอ
+                {t("ยื่นข้อเสนอ")}
               </button>
 
               {(!relatedTx || relatedTx.status === 'refunded') && (
                 <button
                   type="button"
                   onClick={() => onPayEscrow(activeThread.id, suggestedDeposit)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-brand-700 cursor-pointer"
                 >
                   <HandCoins className="h-3 w-3" />
-                  มัดจำ Escrow
+                  {t("มัดจำ Escrow")}
                 </button>
               )}
 
@@ -308,10 +310,10 @@ export function FloatingChatWidget({
                 <button
                   type="button"
                   onClick={() => onConfirmHandover(activeThread.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-teal-700 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-brand-700 cursor-pointer"
                 >
                   <CheckCircle2 className="h-3 w-3" />
-                  ยืนยันรับห้อง
+                  {t("ทบทวนก่อนปล่อยเงิน")}
                 </button>
               )}
 
@@ -321,7 +323,7 @@ export function FloatingChatWidget({
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
               >
                 <CalendarClock className="h-3 w-3" />
-                นัดดูห้อง
+                {t("นัดดูห้อง")}
               </button>
             </div>
           )}
@@ -333,14 +335,16 @@ export function FloatingChatWidget({
           >
             <input
               type="text"
+              aria-label={t('ข้อความแชท')}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="พิมพ์ข้อความคุยกับคู่สัญญา..."
-              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-teal-500 focus:bg-white focus:outline-none"
+              placeholder={t("พิมพ์ข้อความคุยกับคู่สัญญา...")}
+              className="min-w-0 flex-1 rounded-xl border border-slate-400 bg-slate-50 px-3 py-2 text-base text-slate-900 focus:bg-white focus-visible:outline-2 focus-visible:outline-brand-800 sm:text-sm"
             />
             <button
               type="submit"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-white hover:bg-teal-700 cursor-pointer"
+              aria-label={t('ส่งข้อความ')}
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white hover:bg-brand-800 cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
             </button>

@@ -1,17 +1,18 @@
-﻿import {
+import { contentLanguage, useT } from '../i18n/language';
+import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
   HandCoins,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Send,
   ShieldCheck,
   Tag,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ChatThread, EscrowTransaction } from '../types/platform';
+import { ESCROW_STATUS } from '../utils/escrow';
 import { formatBaht } from '../utils/format';
 import { MakeOfferModal, ScheduleViewingModal } from './ChatActionModals';
 import { ContractReceiptModal } from './ContractReceiptModal';
@@ -42,7 +43,11 @@ export function ChatEscrowView({
   onConfirmHandover,
   onOpenDispute,
 }: ChatEscrowViewProps) {
+  const t = useT();
   const [messageText, setMessageText] = useState('');
+  const frameRef = useRef<HTMLDivElement>(null);
+  const threadListId = useId();
+  const messagesRef = useRef<HTMLDivElement>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
@@ -61,6 +66,27 @@ export function ChatEscrowView({
     ? escrowTxs.find((tx) => tx.id === activeThread.escrowTxId)
     : escrowTxs.find((tx) => tx.listingId === activeThread?.listingId);
 
+  useEffect(() => {
+    const header = document.getElementById('site-header');
+    const mobileNav = document.getElementById('mobile-site-nav');
+    const frame = frameRef.current;
+    if (!header || !frame) return;
+    const updateHeight = () => {
+      frame.style.setProperty('--chat-header-height', header.getBoundingClientRect().height + 'px');
+      frame.style.setProperty('--chat-nav-height', (mobileNav?.getBoundingClientRect().height ?? 0) + 'px');
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(header);
+    if (mobileNav) observer.observe(mobileNav);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const messages = messagesRef.current;
+    if (messages) messages.scrollTop = messages.scrollHeight;
+  }, [activeThread?.id, activeThread?.messages.length]);
+
   const suggestedDeposit = activeThread
     ? activeThread.listingType === 'sale'
       ? 50000
@@ -74,178 +100,180 @@ export function ChatEscrowView({
     setMessageText('');
   };
 
-  return (
-    <div className="flex h-[650px] flex-row overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      {/* Left: Collapsible Thread Sidebar (Always left-right split) */}
-      <aside
-        className={`flex shrink-0 flex-col border-r border-slate-200 bg-slate-50/50 transition-all duration-200 ${
-          isSidebarCollapsed ? 'w-14 sm:w-20' : 'w-44 sm:w-72 md:w-80'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3.5">
-          {!isSidebarCollapsed && (
-            <div className="flex min-w-0 items-center gap-2">
-              <MessageSquare className="h-4 w-4 shrink-0 text-teal-600" />
-              <h2 className="truncate text-sm font-bold text-slate-900">
-                แชท ({threads.length})
-              </h2>
-            </div>
+  const dealPanel = activeThread && (
+    <div className="space-y-3">
+      <section aria-label={t("ยอดและสถานะดีล")} className="space-y-2 rounded-xl border border-brand-200 bg-brand-50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900"><ShieldCheck size={16} className="shrink-0 text-brand-800" />{t(" เงินในระบบตัวกลาง")}</h3>
+          {relatedTx && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ESCROW_STATUS[relatedTx.status].tone}`}>{t(ESCROW_STATUS[relatedTx.status].label)}</span>}
+        </div>
+        {relatedTx ? (
+          <>
+            <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
+              <div><dt className="text-xs text-slate-600">{relatedTx.status === 'refunded' ? t("ยอดคืนผู้ซื้อ") : t("ยอดชำระรวม")}</dt><dd className="text-xl font-bold tabular-nums text-brand-950">{formatBaht(relatedTx.amount)}</dd></div>
+              {relatedTx.status !== 'refunded' && <div><dt className="text-xs text-slate-600">{t("ยอดสุทธิผู้ขาย")}</dt><dd className="text-base font-bold tabular-nums text-slate-900">{formatBaht(relatedTx.netAmount)}</dd></div>}
+            </dl>
+            <p className="listing-secondary text-slate-700">{t(ESCROW_STATUS[relatedTx.status].next)}</p>
+          </>
+        ) : <p className="listing-secondary text-slate-700">{t("ยังไม่วางเงินมัดจำ")}</p>}
+      </section>
+
+      {/* Anti-scam warning */}
+      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+        <span>
+          {t("เพื่อความปลอดภัย กรุณาชำระเงินจอง/มัดจำผ่านปุ่ม ")}<strong>{t("ระบบกลาง CondoHub Escrow")}</strong>{t(" เท่านั้น ห้ามโอนเงินตรงนอกระบบก่อนตรวจรับห้อง")}
+        </span>
+      </div>
+
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {(!relatedTx || relatedTx.status === 'refunded') && (
+            <button
+              type="button"
+              onClick={() => onPayEscrow(activeThread.id, suggestedDeposit)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-700 cursor-pointer"
+            >
+              <HandCoins className="h-3.5 w-3.5" />
+              {t("ชำระมัดจำเข้าตัวกลาง (")}{formatBaht(suggestedDeposit)})
+            </button>
           )}
+
+          {relatedTx?.status === 'held' && (
+            <>
+              <button
+                type="button"
+                onClick={() => onConfirmHandover(activeThread.id)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-800 px-3 py-1.5 text-sm font-bold text-white hover:bg-brand-900 cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {t("ทบทวนก่อนปล่อยเงิน")}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenDispute(activeThread.id)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {t("เปิดข้อพิพาท")}
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Trigger Centered Modals for Schedule Viewing & Make Offer */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setIsSidebarCollapsed((prev) => !prev)}
-            title={isSidebarCollapsed ? 'ขยายแถบรายชื่อแชท' : 'ย่อแถบรายชื่อแชท'}
-            aria-label={isSidebarCollapsed ? 'ขยายแถบรายชื่อแชท' : 'ย่อแถบรายชื่อแชท'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-teal-50 hover:text-teal-700 cursor-pointer ${
-              isSidebarCollapsed ? 'mx-auto' : ''
-            }`}
+            onClick={() => setShowScheduleModal(true)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-800 hover:bg-brand-100 cursor-pointer"
           >
-            {isSidebarCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" />
-            )}
+            <CalendarClock className="h-3.5 w-3.5" />
+            {t("นัดดูห้อง")}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowOfferModal(true)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+          >
+            <Tag className="h-3.5 w-3.5" />
+            {t("ยื่นข้อเสนอ")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div ref={frameRef} className="seller-chat listing-typography flex min-w-0 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
+      <aside
+        aria-label={t('รายชื่อแชท')}
+        className={`flex min-h-0 shrink-0 flex-col border-r border-slate-200 bg-slate-50/70 ${isSidebarCollapsed ? 'w-13 sm:w-16' : 'w-[36%] max-w-32 sm:max-w-52 lg:max-w-64'}`}
+      >
+        <div className={`flex min-h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-1 py-1 sm:px-2 ${isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
+          {!isSidebarCollapsed && <h2 className="min-w-0 text-xs font-bold text-slate-900 sm:pl-1 sm:text-sm">{t('รายชื่อแชท')}</h2>}
+          <button
+            type="button"
+            onClick={() => setIsSidebarCollapsed(value => !value)}
+            title={isSidebarCollapsed ? t('ขยายแถบรายชื่อแชท') : t('ย่อแถบรายชื่อแชท')}
+            aria-label={isSidebarCollapsed ? t('ขยายแถบรายชื่อแชท') : t('ย่อแถบรายชื่อแชท')}
+            aria-expanded={!isSidebarCollapsed}
+            aria-controls={threadListId}
+            className="grid size-11 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800"
+          >
+            {isSidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
           </button>
         </div>
 
-        <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+        <ul id={threadListId} className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain">
           {threads.map((thread) => {
             const isActive = thread.id === activeThread?.id;
-            const lastMsg = thread.messages[thread.messages.length - 1];
-
-            if (isSidebarCollapsed) {
-              return (
+            const description = `${thread.buyerName} · ${thread.listingProject}`;
+            const initial = Array.from(thread.buyerName.trim().replace(/^คุณ\s*/, ''))[0] || '?';
+            return (
+              <li key={thread.id}>
                 <button
-                  key={thread.id}
                   type="button"
                   onClick={() => onSelectThread(thread.id)}
-                  title={`${thread.listingProject} — ${thread.buyerName}`}
-                  className={`relative flex w-full items-center justify-center py-3 transition cursor-pointer ${
-                    isActive
-                      ? 'bg-teal-50 border-l-2 border-teal-600'
-                      : 'hover:bg-white'
-                  }`}
+                  title={description}
+                  aria-label={thread.unreadCount ? description + ' · ' + t('ยังไม่ได้อ่าน {count} ข้อความ', { count: thread.unreadCount }) : description}
+                  aria-pressed={isActive}
+                  className={`relative flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-1 border-l-2 p-1.5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800 sm:flex-row ${isSidebarCollapsed ? 'sm:p-2' : 'sm:justify-start sm:gap-2 sm:px-2.5 sm:py-3'} ${isActive ? 'border-brand-700 bg-brand-50' : 'border-transparent hover:bg-slate-100'}`}
                 >
-                  <img
-                    src={thread.listingImage}
-                    alt={thread.listingProject}
-                    className="h-10 w-10 rounded-xl object-cover shadow-xs"
-                  />
-                  {thread.unreadCount > 0 && (
-                    <span className="absolute right-2 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                      {thread.unreadCount}
-                    </span>
-                  )}
+                  <span aria-hidden="true" className={`relative grid size-8 shrink-0 place-items-center rounded-xl text-sm font-extrabold ${isActive ? 'bg-brand-700 text-white' : 'bg-brand-100 text-brand-900'}`}>
+                    {initial}
+                    {thread.unreadCount > 0 && <span className="absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-rose-600 px-0.5 text-[9px] text-white">{thread.unreadCount}</span>}
+                  </span>
+                  {!isSidebarCollapsed && <span className="grid min-w-0 w-full gap-0.5 text-center sm:text-left">
+                    <span lang={contentLanguage(thread.buyerName)} className="text-xs font-bold text-slate-950 wrap-break-word">{thread.buyerName}</span>
+                    <span lang={contentLanguage(thread.listingProject)} className="text-[11px] text-slate-600 wrap-break-word">{thread.listingProject}</span>
+                  </span>}
                 </button>
-              );
-            }
-
-            return (
-              <button
-                key={thread.id}
-                type="button"
-                onClick={() => onSelectThread(thread.id)}
-                className={`flex w-full items-start gap-2.5 px-3.5 py-3.5 text-left transition cursor-pointer ${
-                  isActive
-                    ? 'bg-teal-50/90 border-l-2 border-teal-600'
-                    : 'hover:bg-white'
-                }`}
-              >
-                <img
-                  src={thread.listingImage}
-                  alt={thread.listingProject}
-                  className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <p className="truncate text-xs font-bold text-slate-900">
-                      {thread.listingProject}
-                    </p>
-                    {thread.unreadCount > 0 && (
-                      <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        {thread.unreadCount}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 truncate text-[11px] font-medium text-teal-700">
-                    {thread.buyerName} ↔ {thread.sellerName}
-                  </p>
-                  <p className="mt-1 truncate text-[11px] text-slate-500">
-                    {lastMsg?.text}
-                  </p>
-                </div>
-              </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </aside>
 
       {/* Right: Active Chat Room + Escrow Bar */}
       {activeThread ? (
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Chat Header + Condo Card Summary */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-2 py-2 sm:px-5 sm:py-3">
             <div className="flex min-w-0 items-center gap-3">
               <img
                 src={activeThread.listingImage}
-                alt={activeThread.listingProject}
-                className="h-11 w-14 shrink-0 rounded-xl object-cover"
+                alt=""
+                className="hidden h-11 w-14 shrink-0 rounded-xl object-cover sm:block"
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-900">
-                  {activeThread.listingTitle}
-                </p>
-                <p className="text-xs font-semibold text-teal-700">
-                  ราคาตั้ง: {formatBaht(activeThread.listingPrice)}
-                  {activeThread.listingType === 'rent' ? ' / เดือน' : ''}
+                <h2 lang={contentLanguage(activeThread.buyerName)} className="text-sm font-bold text-slate-900 wrap-anywhere sm:text-base">
+                  {activeThread.buyerName}
+                </h2>
+                <p className="text-xs font-semibold text-brand-800 wrap-anywhere">
+                  <span lang={contentLanguage(activeThread.listingProject)}>{activeThread.listingProject}</span> · {formatBaht(activeThread.listingPrice)}
+                  {activeThread.listingType === 'rent' ? t(" / เดือน") : ''}
                 </p>
               </div>
             </div>
 
-            {/* Escrow Status Pill */}
-            <div className="flex items-center gap-2">
-              {relatedTx ? (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                    relatedTx.status === 'held'
-                      ? 'bg-amber-100 text-amber-800'
-                      : relatedTx.status === 'available' || relatedTx.status === 'withdrawn'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : relatedTx.status === 'disputed'
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Escrow:{' '}
-                  {relatedTx.status === 'held'
-                    ? `พักเงิน ${formatBaht(relatedTx.amount)}`
-                    : relatedTx.status === 'available'
-                      ? 'ยืนยันแล้ว (พร้อมถอน)'
-                      : relatedTx.status === 'withdrawn'
-                        ? 'ถอนเงินแล้ว'
-                        : relatedTx.status === 'disputed'
-                          ? 'อยู่ระหว่างตรวจสอบข้อพิพาท'
-                          : 'คืนเงินแล้ว'}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
-                  ยังไม่วางเงินมัดจำ
-                </span>
-              )}
-            </div>
           </div>
 
-          {/* Anti-scam warning */}
-          <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-2 text-[11px] font-medium text-amber-900">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-            <span>
-              เพื่อความปลอดภัย กรุณาชำระเงินจอง/มัดจำผ่านปุ่ม <strong>ระบบกลาง CondoHub Escrow</strong> เท่านั้น ห้ามโอนเงินตรงนอกระบบก่อนตรวจรับห้อง
-            </span>
-          </div>
+          <details key={activeThread.id} className="shrink-0 border-b border-brand-200 bg-brand-50">
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-sm font-bold text-brand-900 [&::-webkit-details-marker]:hidden">
+              <ShieldCheck size={17} className="shrink-0" />
+              {t("รายละเอียดดีล")}
+              {relatedTx && <span className="ml-auto text-xs">{t(ESCROW_STATUS[relatedTx.status].label)}</span>}
+              <span aria-hidden="true" className="ml-auto">▾</span>
+            </summary>
+            <div className="max-h-[min(29dvh,16rem)] overflow-y-auto overscroll-contain bg-white p-3">
+              {dealPanel}
+            </div>
+          </details>
 
           {/* Messages */}
-          <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-5">
+          <div ref={messagesRef} role="log" aria-label={t("ข้อความแชท")} tabIndex={0} className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-slate-50/60 p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-800 sm:p-5">
             {activeThread.messages.map((msg) => {
               if (msg.sender === 'system') {
                 return (
@@ -268,15 +296,15 @@ export function ChatEscrowView({
                   className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
+                    className={`min-w-0 max-w-[94%] rounded-2xl px-3 py-2.5 text-sm wrap-anywhere shadow-xs sm:max-w-[85%] sm:px-4 ${
                       isMe
-                        ? 'bg-teal-600 text-white'
+                        ? 'bg-brand-600 text-white'
                         : 'border border-slate-200 bg-white text-slate-800'
                     }`}
                   >
                     <p
                       className={`text-[10px] font-bold ${
-                        isMe ? 'text-teal-200' : 'text-slate-400'
+                        isMe ? 'text-brand-100' : 'text-slate-600'
                       }`}
                     >
                       {msg.senderName} · {msg.timestamp}
@@ -305,88 +333,32 @@ export function ChatEscrowView({
             })}
           </div>
 
-          {/* Escrow Quick Actions Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {(!relatedTx || relatedTx.status === 'refunded') && (
-                <button
-                  type="button"
-                  onClick={() => onPayEscrow(activeThread.id, suggestedDeposit)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
-                >
-                  <HandCoins className="h-3.5 w-3.5" />
-                  ชำระมัดจำเข้าตัวกลาง ({formatBaht(suggestedDeposit)})
-                </button>
-              )}
-
-              {relatedTx?.status === 'held' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onConfirmHandover(activeThread.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    ยืนยันรับห้อง/ทำสัญญา (ปล่อยเงินให้ผู้ขาย)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenDispute(activeThread.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                  >
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    แจ้งข้อพิพาท / ขอคืนเงิน
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Trigger Centered Modals for Schedule Viewing & Make Offer */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowScheduleModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer"
-              >
-                <CalendarClock className="h-3.5 w-3.5" />
-                นัดดูห้อง
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowOfferModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-              >
-                <Tag className="h-3.5 w-3.5" />
-                ยื่นข้อเสนอ
-              </button>
-            </div>
-          </div>
-
           {/* Message Input */}
           <form
             onSubmit={handleSend}
-            className="flex items-center gap-2 border-t border-slate-100 bg-white px-3 py-3 sm:px-5"
+            className="flex shrink-0 items-center gap-1.5 border-t border-slate-200 bg-white px-2 py-2 sm:gap-2 sm:px-5"
           >
             <input
               type="text"
+              aria-label={t("ข้อความแชท")}
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
-              placeholder="พิมพ์ข้อความ..."
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-teal-500 focus:bg-white focus:outline-none sm:px-4"
+              placeholder={t("พิมพ์ข้อความ...")}
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-400 bg-slate-50 px-3 py-2.5 text-base text-slate-900 focus:bg-white focus-visible:outline-2 focus-visible:outline-brand-800 sm:px-4"
             />
             <button
               type="submit"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-teal-700 cursor-pointer sm:px-4"
+              aria-label={t("ส่งข้อความ")}
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2.5 text-sm font-bold text-white hover:bg-brand-800 cursor-pointer sm:px-4"
             >
               <Send className="h-4 w-4" />
-              <span className="hidden sm:inline">ส่ง</span>
+              <span className="hidden sm:inline">{t("ส่ง")}</span>
             </button>
           </form>
         </div>
       ) : (
         <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
-          ยังไม่มีห้องแชท กด "ทักแชทผู้ลงประกาศ" จากหน้าคอนโดได้เลย
+          {t("ยังไม่มีห้องแชท กด \"ทักแชทผู้ลงประกาศ\" จากหน้าคอนโดได้เลย")}
         </div>
       )}
 

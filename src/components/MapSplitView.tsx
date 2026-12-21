@@ -1,4 +1,5 @@
-﻿import L from 'leaflet';
+import { useT } from '../i18n/language';
+import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Heart, LocateFixed, MapPin, Navigation, RotateCcw, Scale, Train } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -46,6 +47,7 @@ export function MapSplitView({
   onQuickChat,
   onSelect,
 }: MapSplitViewProps) {
+  const t = useT();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -126,8 +128,8 @@ export function MapSplitView({
 
     L.circle([centerPoint.lat, centerPoint.lng], {
       radius: radiusKm * 1000,
-      color: '#0d9488',
-      fillColor: '#14b8a6',
+      color: 'var(--color-brand-700)',
+      fillColor: 'var(--color-brand-400)',
       fillOpacity: 0.16,
       weight: 2,
     }).addTo(group);
@@ -165,7 +167,7 @@ export function MapSplitView({
           : `฿${(item.price / 1000000).toFixed(2)}M`;
 
       const bg = isActive
-        ? '#0f766e'
+        ? 'var(--color-brand-700)'
         : item.type === 'sale'
           ? '#d97706'
           : '#059669';
@@ -219,11 +221,11 @@ export function MapSplitView({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Compact Horizontal Condo List (below map on mobile, left on PC) */}
-      <div className="order-2 lg:order-1 lg:col-span-6">
+      <div className="order-2 min-w-0 lg:order-1 lg:col-span-6">
         {centerPoint && (
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
-            <span className="font-bold text-teal-900">
-              พบ {visibleListings.length} คอนโด ในรัศมี {radiusKm} กม. รอบ{' '}
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs">
+            <span className="font-bold text-brand-900">
+              {t("พบ ")}{visibleListings.length}{t(" คอนโด ในรัศมี ")}{radiusKm}{t(" กม. รอบ")}{' '}
               {centerPoint.label}
             </span>
             <button
@@ -235,7 +237,7 @@ export function MapSplitView({
               className="inline-flex items-center gap-1 font-bold text-rose-600 hover:underline cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
-              ล้างรัศมี
+              {t("ล้างรัศมี")}
             </button>
           </div>
         )}
@@ -243,7 +245,7 @@ export function MapSplitView({
         <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1 lg:max-h-[580px]">
           {visibleListings.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-              ไม่พบคอนโดในรัศมี {radiusKm} กม. ลองขยายรัศมีหรือคลิกจุดใหม่บนแผนที่
+              {t("ไม่พบคอนโดในรัศมี ")}{radiusKm}{t(" กม. ลองขยายรัศมีหรือคลิกจุดใหม่บนแผนที่")}
             </div>
           ) : (
             visibleListings.map((item) => {
@@ -254,17 +256,20 @@ export function MapSplitView({
               return (
                 <article
                   key={item.id}
-                  onClick={() => onSelect(item)}
+                  onClick={(event) => {
+                    event.currentTarget.querySelector<HTMLElement>('h3 button')?.focus({ preventScroll: true });
+                    onSelect(item);
+                  }}
                   onMouseEnter={() => setHoveredId(item.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   className={`flex gap-3 overflow-hidden rounded-2xl border bg-white p-2.5 shadow-xs transition hover:shadow-md cursor-pointer ${
                     isSelected
-                      ? 'border-teal-500 ring-2 ring-teal-100'
-                      : 'border-slate-200 hover:border-teal-300'
+                      ? 'border-brand-500 ring-2 ring-brand-100'
+                      : 'border-slate-200 hover:border-brand-300'
                   }`}
                 >
                   {/* Compact Left Thumbnail */}
-                  <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-28 sm:w-36">
+                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-28 sm:w-36">
                     <img
                       src={item.images[0]}
                       alt={item.title}
@@ -276,15 +281,15 @@ export function MapSplitView({
                         item.type === 'sale' ? 'bg-amber-500' : 'bg-emerald-600'
                       }`}
                     >
-                      {item.type === 'sale' ? 'ขาย' : 'เช่า'}
+                      {item.type === 'sale' ? t("ขาย") : t("เช่า")}
                     </span>
                   </div>
 
                   {/* Right Compact Info */}
                   <div className="flex min-w-0 flex-1 flex-col justify-between">
                     <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-base font-extrabold text-teal-700">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="listing-price font-bold text-brand-700">
                           {formatPrice(item.price, item.type)}
                         </p>
                         <div className="flex shrink-0 items-center gap-1">
@@ -295,7 +300,7 @@ export function MapSplitView({
                                 e.stopPropagation();
                                 onToggleCompare(item);
                               }}
-                              title="เปรียบเทียบ"
+                              title={t("เปรียบเทียบ")}
                               className={`flex h-6 w-6 items-center justify-center rounded-full text-xs transition cursor-pointer ${
                                 isComp
                                   ? 'bg-amber-500 text-white'
@@ -311,7 +316,7 @@ export function MapSplitView({
                               e.stopPropagation();
                               onToggleFavorite(item.id);
                             }}
-                            title="ถูกใจ"
+                            title={t("ถูกใจ")}
                             className={`flex h-6 w-6 items-center justify-center rounded-full text-xs transition cursor-pointer ${
                               isFav
                                 ? 'bg-rose-500 text-white'
@@ -323,20 +328,23 @@ export function MapSplitView({
                         </div>
                       </div>
 
-                      <h3 className="mt-0.5 truncate text-xs font-bold text-slate-900 sm:text-sm">
-                        {item.title}
+                      <h3 className="listing-copy mt-0.5 font-bold text-slate-900">
+                        <button type="button" className="text-left hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-800" onClick={(event) => {
+                          event.stopPropagation();
+                          onSelect(item);
+                        }}>{item.title}</button>
                       </h3>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-slate-500">
-                        <Train className="h-3 w-3 shrink-0 text-teal-600" />
-                        <span className="truncate">
+                      <p className="listing-secondary mt-0.5 flex items-start gap-1 font-medium text-slate-600">
+                        <Train className="h-3 w-3 shrink-0 text-brand-600" />
+                        <span className="min-w-0">
                           {item.projectName} · {item.nearStation}
                         </span>
                       </p>
                     </div>
 
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-600">
+                    <div className="listing-secondary mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-slate-600">
                       <span>
-                        {formatBedrooms(item.bedrooms)} · {item.bathrooms} น้ำ · {item.areaSqm} ตร.ม. · ชั้น {item.floor}
+                        {formatBedrooms(item.bedrooms)} · {item.bathrooms}{t(" น้ำ · ")}{item.areaSqm}{t(" ตร.ม. · ชั้น ")}{item.floor}
                       </span>
                       <div className="flex items-center gap-2">
                         {onShare && (
@@ -346,9 +354,9 @@ export function MapSplitView({
                               e.stopPropagation();
                               onShare(item);
                             }}
-                            className="font-semibold text-slate-500 hover:text-teal-700 cursor-pointer"
+                            className="font-semibold text-slate-500 hover:text-brand-700 cursor-pointer"
                           >
-                            แชร์
+                            {t("แชร์")}
                           </button>
                         )}
                         {onQuickChat && (
@@ -358,9 +366,9 @@ export function MapSplitView({
                               e.stopPropagation();
                               onQuickChat(item);
                             }}
-                            className="rounded-md bg-teal-50 px-2 py-0.5 font-bold text-teal-700 hover:bg-teal-100 cursor-pointer"
+                            className="rounded-md bg-brand-50 px-2 py-0.5 font-bold text-brand-700 hover:bg-brand-100 cursor-pointer"
                           >
-                            แชท
+                            {t("แชท")}
                           </button>
                         )}
                       </div>
@@ -374,35 +382,35 @@ export function MapSplitView({
       </div>
 
       {/* Right: Real Interactive Leaflet Map (top on mobile, right on PC) */}
-      <div className="order-1 lg:order-2 lg:col-span-6">
+      <div className="order-1 min-w-0 lg:order-2 lg:col-span-6">
         <div className="sticky top-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           {/* Map Controls Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <Navigation className="h-4 w-4 text-teal-600" />
-              <span>คลิกบนแผนที่เพื่อปักหมุดค้นหารอบรัศมี</span>
+              <Navigation className="h-4 w-4 text-brand-600" />
+              <span>{t("คลิกบนแผนที่เพื่อปักหมุดค้นหารอบรัศมี")}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               <select
                 value={radiusKm}
                 onChange={(e) => setRadiusKm(Number(e.target.value))}
-                aria-label="รัศมีค้นหา"
+                aria-label={t("รัศมีค้นหา")}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:outline-none"
               >
-                <option value={1}>รัศมี 1 กม.</option>
-                <option value={2}>รัศมี 2 กม.</option>
-                <option value={3}>รัศมี 3 กม.</option>
-                <option value={5}>รัศมี 5 กม.</option>
+                <option value={1}>{t("รัศมี 1 กม.")}</option>
+                <option value={2}>{t("รัศมี 2 กม.")}</option>
+                <option value={3}>{t("รัศมี 3 กม.")}</option>
+                <option value={5}>{t("รัศมี 5 กม.")}</option>
               </select>
 
               <button
                 type="button"
                 onClick={handleUseMyLocation}
-                className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-teal-700 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-brand-700 cursor-pointer"
               >
                 <LocateFixed className="h-3.5 w-3.5" />
-                ตำแหน่งของฉัน
+                {t("ตำแหน่งของฉัน")}
               </button>
             </div>
           </div>
@@ -410,7 +418,7 @@ export function MapSplitView({
           {/* Quick Zone Shortcuts on Map */}
           <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-100 bg-white px-3.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="shrink-0 text-[11px] font-bold text-slate-500">
-              ย้ายแผนที่ด่วน:
+              {t("ย้ายแผนที่ด่วน:")}
             </span>
             {BANGKOK_ANCHORS.map((loc) => (
               <button
@@ -419,7 +427,7 @@ export function MapSplitView({
                 onClick={() =>
                   setCenterPoint({ lat: loc.lat, lng: loc.lng, label: loc.name })
                 }
-                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-400 hover:bg-teal-50 cursor-pointer"
+                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-brand-400 hover:bg-brand-50 cursor-pointer"
               >
                 {loc.name}
               </button>
@@ -446,24 +454,24 @@ export function MapSplitView({
               <img
                 src={activeListing.images[0]}
                 alt={activeListing.title}
-                className="h-16 w-24 shrink-0 rounded-xl object-cover"
+                className="h-14 w-14 shrink-0 rounded-xl object-cover sm:h-16 sm:w-24"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-teal-600" />
-                  <p className="truncate text-xs font-semibold text-slate-500">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                  <p className="listing-secondary min-w-0 font-semibold text-slate-600">
                     {activeListing.projectName} · {activeListing.nearStation}
                   </p>
                 </div>
-                <p className="mt-0.5 truncate text-sm font-bold text-slate-900">
+                <p className="listing-copy mt-0.5 font-bold text-slate-900">
                   {activeListing.title}
                 </p>
-                <p className="mt-0.5 text-sm font-bold text-teal-700">
+                <p className="mt-0.5 text-sm font-bold text-brand-700">
                   {formatPrice(activeListing.price, activeListing.type)}
                 </p>
               </div>
-              <span className="shrink-0 rounded-lg bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700">
-                ดูห้อง
+              <span className="shrink-0 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">
+                {t("ดูห้อง")}
               </span>
             </div>
           )}

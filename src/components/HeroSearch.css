@@ -1,0 +1,65 @@
+.home-hero .home-hero-overlay {
+  background: linear-gradient(90deg, rgb(12 27 61 / 96%) 0%, rgb(14 35 78 / 77%) 43%, rgb(12 32 70 / 12%) 100%);
+}
+
+.hero-lifestyle-media { object-position: 65% center; }
+.hero-search-entry { display: grid; gap: .55rem; align-items: end; }
+.hero-search-field { display: grid; gap: .3rem; }
+.hero-search-field select { min-height: 2.75rem; min-width: 0; width: 100%; padding-inline: .75rem; border: 1px solid #94a3b8; border-radius: .75rem; background: white; color: #0f172a; font-size: .95rem; }
+.hero-search-field select:focus-visible { outline: 2px solid #1948b9; outline-offset: 2px; }
+.hero-search-type { display: flex; align-items: center; justify-content: center; gap: .4rem; }
+.hero-search-type svg { flex: 0 0 auto; }
+.hero-search-submit { white-space: normal; }
+.home-hero:not([data-search-variant='0']) .hero-search-heading h1 { font-size: clamp(1.75rem, 4vw, 3.25rem); font-weight: 850; line-height: 1.2; }
+
+/* The first concept keeps the query inside a bright, rounded search bar. */
+[data-search-variant='1'] .hero-search-form { max-width: 42rem; padding: clamp(.75rem, 2vw, 1.25rem); border-radius: 1.6rem; }
+[data-search-variant='1'] .home-hero-overlay { background: linear-gradient(90deg, rgb(14 21 35 / 83%) 0%, rgb(14 21 35 / 65%) 32%, rgb(14 21 35 / 14%) 63%, transparent 86%); }
+[data-search-variant='1'] .hero-search-types { width: fit-content; border-radius: 999px; padding: .25rem; }
+[data-search-variant='1'] .hero-search-type { padding-inline: clamp(.4rem, 1.75vw, 1.2rem); border-radius: 999px; }
+[data-search-variant='1'] .hero-search-type[aria-pressed='true'] { background: #1b46b4; color: white; }
+[data-search-variant='1'] .hero-search-input input { border-radius: 999px; background: #f3f7ff; }
+[data-search-variant='1'] .hero-search-submit { border-radius: 999px; }
+
+/* The second concept fits the listing type and query into a single dock on desktop. */
+[data-search-variant='2'] .hero-search-form { max-width: 60rem; display: grid; gap: .7rem; border: 1px solid #ffffff60; background: #182b55dd; backdrop-filter: blur(12px); color: white; }
+[data-search-variant='2'] .hero-search-types { margin: 0; background: #293e68; }
+[data-search-variant='2'] .hero-search-type { color: white; }
+[data-search-variant='2'] .hero-search-type[aria-pressed='true'] { color: #173b8a; }
+[data-search-variant='2'] :is(.hero-search-type, .hero-search-submit):focus-visible { outline-color: white; }
+[data-search-variant='2'] .hero-search-submit { background: #b8d4ff; color: #102953; }
+[data-search-variant='2'] .hero-search-submit:hover { background: #d6e6ff; }
+
+/* The third concept provides a self-contained search panel with neighborhood shortcuts. */
+[data-search-variant='3'] .home-hero-overlay { background: linear-gradient(90deg, #0c1b3ce8, #10295545 75%); }
+[data-search-variant='3'] .hero-search-form { max-width: 29rem; border-top: 4px solid #5689fe; }
+[data-search-variant='3'] .hero-form-title { margin-bottom: .75rem; }
+[data-search-variant='3'] .hero-search-entry { grid-template-columns: 1fr; }
+[data-search-variant='3'] .hero-search-shortcuts { margin-top: .75rem; display: grid; gap: .4rem; }
+
+/* The fourth concept centers the headline and uses a compact listing-type selector. */
+[data-search-variant='4'] .home-hero-overlay { background: linear-gradient(180deg, #14284ebf, #0b1c3cdf); }
+[data-search-variant='4'] .hero-search-heading { text-align: center; }
+[data-search-variant='4'] .hero-search-form { width: min(100%, 53rem); margin-inline: auto; border-radius: 1.3rem; }
+[data-search-variant='4'] .hero-search-field > span { font-size: .875rem; font-weight: 600; }
+
+@media (min-width: 40rem) {
+  .hero-search-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-search-variant='4'] .hero-search-entry { grid-template-columns: minmax(7.75rem, .36fr) minmax(0, 1fr) auto; }
+}
+
+@media (min-width: 66rem) {
+  [data-search-variant='2'] .hero-search-form { grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+  [data-search-variant='3'] .hero-search-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); align-items: center; gap: 1.75rem; }
+  [data-search-variant='3'] .hero-search-form { justify-self: end; width: 100%; margin-top: 0; }
+  [data-search-variant='3'] .hero-lifestyle-media { width: 80%; }
+  [data-search-variant='3'] .home-hero-overlay { background: linear-gradient(90deg, #0c1b3cf0, #0c1b3c24 55%, #0c1b3c 81%); }
+}
+
+@media (max-width: 39.99rem) {
+  .home-hero .home-hero-overlay { background: linear-gradient(180deg, #0d224cde 0%, #14284ea1 70%, #0d224cbd 100%); }
+  [data-search-variant='1'] .home-hero-overlay { background: linear-gradient(180deg, rgb(14 21 35 / 72%) 0%, rgb(14 21 35 / 64%) 27%, rgb(14 21 35 / 16%) 58%, transparent 85%); }
+  .hero-lifestyle-media { object-position: 72% center; }
+  .hero-search-type { gap: .25rem; }
+  .hero-search-type svg { width: .8rem; }
+}

@@ -44,10 +44,17 @@ export interface EscrowTransaction {
   status: EscrowStatus;
   createdAt: string;
   note: string;
+  decision?: { action: 'release' | 'refund'; by: string; at: string };
+}
+
+export interface WithdrawAllocation {
+  txId: string;
+  amount: number;
 }
 
 export interface WithdrawRequest {
   id: string;
+  requestedBy?: string;
   sellerName: string;
   bankName: string;
   accountNo: string;
@@ -56,6 +63,8 @@ export interface WithdrawRequest {
   status: 'pending' | 'approved';
   createdAt: string;
   approvedAt?: string;
+  approvedBy?: string;
+  allocations?: WithdrawAllocation[];
 }
 
 export interface ChatMessage {

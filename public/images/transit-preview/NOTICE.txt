@@ -1,0 +1,22 @@
+Transit logo source files
+
+bts.svg
+Source and file credit: https://commons.wikimedia.org/wiki/File:BTS-Logo.svg
+
+blue.svg
+Source: https://commons.wikimedia.org/wiki/File:MRT_(Bangkok)_logo.svg
+
+purple.svg
+Source: https://commons.wikimedia.org/wiki/File:MRT_(Bangkok)_Purple_Logo.svg
+
+yellow.svg
+Source: https://commons.wikimedia.org/wiki/File:MRT_(Bangkok)_Yellow_logo.svg
+
+pink.svg
+Source: https://commons.wikimedia.org/wiki/File:MRT_(Bangkok)_Pink_Logo.svg
+
+airport.svg — ARLbangkok.svg
+Attribution: Airport Rail Link (Bangkok)
+Source: https://commons.wikimedia.org/wiki/File:ARLbangkok.svg
+License: CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/
+The SVG artwork is used without modification.

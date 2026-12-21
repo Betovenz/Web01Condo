@@ -1,8 +1,4 @@
-export type UiLang = 'en' | 'th';
-
-const STORAGE_KEY = 'condohub_ui_lang';
-
-const DICT: Record<string, string> = {
+export const uiMessages: Record<string, string> = {
   'ซื้อ-ขาย-เช่า คอนโด': 'Buy · Sell · Rent Condos',
   'หน้าแรก': 'Home',
   'ค้นหาคอนโด': 'Browse Condos',
@@ -110,7 +106,7 @@ const DICT: Record<string, string> = {
   'หากห้องไม่ตรงตามประกาศหรือเกิดข้อพิพาท สามารถกดร้องเรียนเพื่อให้แอดมินพิจารณาคืนเงินได้': 'If the unit does not match the listing or a dispute arises, you may file a claim for admin refund review.',
 };
 
-const PLACEHOLDER_DICT: Record<string, string> = {
+export const inputMessages: Record<string, string> = {
   'ค้นหาชื่อ, @username, อีเมล, เบอร์...': 'Search name, @username, email, phone...',
   'อย่างน้อย 6 ตัวอักษร': 'At least 6 characters',
   'พิมพ์รหัสผ่านใหม่อีกครั้ง': 'Re-enter new password',
@@ -118,75 +114,3 @@ const PLACEHOLDER_DICT: Record<string, string> = {
   'เช่น พร้อมวางมัดจำผ่านระบบกลางทันที': 'e.g. Ready to place escrow deposit immediately',
   'พิมพ์ข้อความ...': 'Type a message...',
 };
-
-const origText = new WeakMap<Text, string>();
-const origPh = new WeakMap<Element, string>();
-let currentLang: UiLang = (() => {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'th' ? 'th' : 'en';
-  } catch {
-    return 'en';
-  }
-})();
-let applying = false;
-
-export function getUiLang(): UiLang {
-  return currentLang;
-}
-
-export function applyDomI18n(root: ParentNode = document.body): void {
-  if (!root) return;
-  applying = true;
-  try {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let node: Node | null;
-    while ((node = walker.nextNode())) {
-      const t = node as Text;
-      const tag = t.parentElement?.tagName;
-      if (tag === 'SCRIPT' || tag === 'STYLE') continue;
-      if (!origText.has(t)) origText.set(t, t.nodeValue || '');
-      const raw = origText.get(t) || '';
-      const trimmed = raw.trim();
-      if (!trimmed) continue;
-      if (currentLang === 'en' && DICT[trimmed]) {
-        t.nodeValue = raw.replace(trimmed, DICT[trimmed]);
-      } else if (currentLang === 'th') {
-        t.nodeValue = raw;
-      }
-    }
-
-    root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((el) => {
-      if (!origPh.has(el)) origPh.set(el, el.getAttribute('placeholder') || '');
-      const rawPh = origPh.get(el) || '';
-      if (currentLang === 'en' && PLACEHOLDER_DICT[rawPh]) {
-        el.setAttribute('placeholder', PLACEHOLDER_DICT[rawPh]);
-      } else if (currentLang === 'th') {
-        el.setAttribute('placeholder', rawPh);
-      }
-    });
-  } finally {
-    applying = false;
-  }
-}
-
-export function setUiLang(next: UiLang): void {
-  currentLang = next;
-  try {
-    localStorage.setItem(STORAGE_KEY, next);
-  } catch {
-    // ignore
-  }
-  document.documentElement.lang = next;
-  applyDomI18n(document.body);
-  window.dispatchEvent(new CustomEvent('condohub-lang-change', { detail: next }));
-}
-
-export function initDomI18n(): void {
-  document.documentElement.lang = currentLang;
-  const target = document.getElementById('root') || document.body;
-  applyDomI18n(target);
-  const obs = new MutationObserver(() => {
-    if (!applying) applyDomI18n(target);
-  });
-  obs.observe(target, { childList: true, subtree: true });
-}

@@ -1,0 +1,68 @@
+export const TRANSIT_LINES = [
+  {
+    id: 'sukhumvit',
+    label: 'BTS สายสุขุมวิท',
+    mark: 'bts',
+    color: '#4d9d36',
+    source: 'https://www.bts.co.th/btsroutes/btsroutes.pdf',
+    stations: ['BTS อโศก', 'BTS พร้อมพงษ์', 'BTS ทองหล่อ', 'BTS เอกมัย', 'BTS อ่อนนุช', 'BTS อารีย์', 'BTS สยาม', 'BTS ชิดลม'],
+  },
+  {
+    id: 'silom',
+    label: 'BTS สายสีลม',
+    mark: 'bts',
+    color: '#007763',
+    source: 'https://www.bts.co.th/btsroutes/btsroutes.pdf',
+    stations: ['BTS ศาลาแดง', 'BTS ช่องนนทรี', 'BTS กรุงธนบุรี', 'BTS วงเวียนใหญ่', 'BTS ตลาดพลู'],
+  },
+  {
+    id: 'gold',
+    label: 'สายสีทอง',
+    mark: 'bts',
+    color: '#ba841b',
+    source: 'https://btsapp1.bts.co.th/website/eng/info/GoldLine-info-history.html',
+    stations: ['BTS กรุงธนบุรี', 'BTS เจริญนคร', 'BTS คลองสาน'],
+  },
+  {
+    id: 'blue',
+    label: 'MRT สายสีน้ำเงิน',
+    mark: 'blue',
+    color: '#21418c',
+    source: 'https://metro.bemplc.co.th/MRT-System-Map?lang=en',
+    stations: ['MRT พระราม 9', 'MRT สุขุมวิท', 'MRT สีลม', 'MRT พหลโยธิน'],
+  },
+  {
+    id: 'purple',
+    label: 'MRT สายสีม่วง',
+    mark: 'purple',
+    color: '#78147b',
+    source: 'https://metro.bemplc.co.th/MRT-System-Map?lang=en',
+    stations: ['MRT เตาปูน', 'MRT ตลาดบางใหญ่', 'MRT คลองบางไผ่'],
+  },
+  {
+    id: 'yellow',
+    label: 'MRT สายสีเหลือง',
+    mark: 'yellow',
+    color: '#c18b00',
+    source: 'https://www.ebm.co.th/en/traintime-frequency/',
+    stations: ['MRT ลาดพร้าว', 'MRT สำโรง'],
+  },
+  {
+    id: 'pink',
+    label: 'MRT สายสีชมพู',
+    mark: 'pink',
+    color: '#cb4379',
+    source: 'https://nbm.co.th/en/faq/',
+    stations: ['MRT ศูนย์ราชการนนทบุรี', 'MRT หลักสี่', 'MRT มีนบุรี'],
+  },
+  {
+    id: 'airport',
+    label: 'Airport Rail Link',
+    mark: 'airport',
+    color: '#ba3047',
+    source: 'https://thailand.go.th/public/guide-book-detail/001_01_107-2',
+    stations: ['ARL พญาไท', 'ARL มักกะสัน'],
+  },
+] as const;
+
+export type TransitLine = (typeof TRANSIT_LINES)[number];

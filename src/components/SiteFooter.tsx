@@ -1,265 +1,110 @@
-import { ArrowUp, Building2, Mail, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowUp, Building2, ChevronDown } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { ListingFilters } from '../api/condoApi';
+import { useT } from '../i18n/language';
 import type { LifestyleTag } from './FilterBar';
 import type { NavTab } from './Navbar';
 
 interface SiteFooterProps {
   onApplyFilter: (patch: Partial<ListingFilters>, lifestyle?: LifestyleTag) => void;
   onChangeTab: (tab: NavTab) => void;
-  onSubscribeNewsletter: (email: string) => void;
 }
 
-const TYPE_LINKS: {
-  label: string;
-  patch: Partial<ListingFilters>;
-  lifestyle?: LifestyleTag;
-}[] = [
-  { label: 'ขายคอนโด สตูดิโอ', patch: { type: 'sale', bedrooms: '0' } },
-  { label: 'ขายคอนโด 1 ห้องนอน', patch: { type: 'sale', bedrooms: '1' } },
-  { label: 'ขายคอนโด 2 ห้องนอน', patch: { type: 'sale', bedrooms: '2' } },
-  { label: 'เช่าคอนโด สตูดิโอ', patch: { type: 'rent', bedrooms: '0' } },
-  { label: 'เช่าคอนโด 1 ห้องนอน', patch: { type: 'rent', bedrooms: '1' } },
-  { label: 'เช่าคอนโดไม่เกิน 15,000 บ.', patch: { type: 'rent', maxPrice: '15000' } },
-  { label: 'คอนโดเลี้ยงสัตว์ได้', patch: {}, lifestyle: 'pet' },
-  { label: 'คอนโดมี EV Charger', patch: {}, lifestyle: 'ev' },
-  { label: 'คอนโดครัวปิด', patch: {}, lifestyle: 'closed_kitchen' },
-  { label: 'เจ้าของปล่อยเอง (No Agent)', patch: {}, lifestyle: 'owner' },
+const AREA_LINKS = [
+  { label: 'อโศกและพร้อมพงษ์', zone: 'สุขุมวิท / อโศก / พร้อมพงษ์' },
+  { label: 'ทองหล่อและเอกมัย', zone: 'ทองหล่อ / เอกมัย' },
+  { label: 'พระราม 9 และรัชดา', zone: 'พระราม 9 / รัชดา' },
+  { label: 'สาทรและสีลม', zone: 'สาทร / สีลม' },
 ];
 
-const ZONE_LINKS = [
-  'สุขุมวิท / อโศก / พร้อมพงษ์',
-  'ทองหล่อ / เอกมัย',
-  'สาทร / สีลม',
-  'พระราม 9 / รัชดา',
-  'อารีย์ / พหลโยธิน',
-  'อ่อนนุช / พระโขนง',
-  'ปทุมวัน / สยาม / ชิดลม',
-  'ลาดพร้าว / จตุจักร',
-  'ธนบุรี / ริมแม่น้ำเจ้าพระยา',
-];
+const linkClass = 'inline-flex min-h-10 items-center rounded-md text-left text-sm text-slate-200 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300';
 
-const TRANSIT_LINKS = [
-  'BTS อโศก',
-  'BTS เอกมัย',
-  'BTS ทองหล่อ',
-  'BTS อารีย์',
-  'BTS ชิดลม',
-  'BTS ห้าแยกลาดพร้าว',
-  'BTS กรุงธนบุรี',
-  'MRT พระราม 9',
-  'MRT สุขุมวิท',
-  'ARL มักกะสัน',
-];
-
-export function SiteFooter({
-  onApplyFilter,
-  onChangeTab,
-  onSubscribeNewsletter,
-}: SiteFooterProps) {
+export function SiteFooter({ onApplyFilter, onChangeTab }: SiteFooterProps) {
+  const t = useT();
+  const [copyrightYear] = useState(() => new Date().getFullYear());
   const [email, setEmail] = useState('');
+  const [status, setStatus] = useState<'saved' | 'error' | 'invalid' | null>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const error = status === 'invalid' ? 'กรอกอีเมลให้ถูกต้อง' : status === 'error' ? 'บันทึกไม่ได้ ลองอีกครั้ง' : '';
 
-  const handleFilterClick = (
-    patch: Partial<ListingFilters>,
-    lifestyle: LifestyleTag = 'all'
-  ) => {
-    onApplyFilter(
-      {
-        type: 'all',
-        q: '',
-        zone: 'all',
-        bedrooms: 'all',
-        minPrice: '',
-        maxPrice: '',
-        ...patch,
-      },
-      lifestyle
-    );
-    window.scrollTo({ top: 340, behavior: 'smooth' });
-  };
+  useLayoutEffect(() => {
+    if (status === 'invalid') emailInput.current?.focus();
+  }, [status]);
 
-  const handleNewsletter = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return;
-    onSubscribeNewsletter(email.trim());
-    setEmail('');
+  const saveEmail = (event: FormEvent) => {
+    event.preventDefault();
+    if (!emailInput.current?.validity.valid) {
+      if (status === 'invalid') emailInput.current?.focus();
+      setStatus('invalid');
+      return;
+    }
+    try {
+      localStorage.setItem('condohub_demo_newsletter', email.trim());
+      setStatus('saved');
+      setEmail('');
+    } catch { setStatus('error'); }
   };
 
   return (
-    <footer className="border-t border-slate-800 bg-slate-950 pb-20 text-slate-300 lg:pb-8">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {/* Top Brand + Back to Top */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white">
-              <Building2 className="h-5 w-5" />
-            </div>
+    <footer className="listing-typography border-t border-brand-900 bg-brand-950 pb-20 text-slate-200 lg:pb-4">
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-300/20 pb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <Building2 aria-hidden="true" size={22} className="shrink-0 text-brand-300" />
             <div>
-              <p className="text-base font-extrabold text-white">
-                Condo<span className="text-teal-400">Hub</span>
-              </p>
-              <p className="text-xs text-slate-400">
-                มาร์เก็ตเพลสซื้อ-ขาย-เช่าคอนโด พร้อมแชทปิดดีลและระบบกลาง Escrow
-              </p>
+              <p className="listing-copy font-bold text-white">CondoHub</p>
+              <p className="listing-secondary text-slate-300">{t('ซื้อ-ขาย-เช่า คอนโด')}</p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-teal-500 hover:text-white cursor-pointer"
-          >
-            <ArrowUp className="h-3.5 w-3.5 text-teal-400" />
-            กลับขึ้นด้านบน
-          </button>
+          <a href="#site-top" className={`${linkClass} gap-1.5`}><ArrowUp aria-hidden="true" size={16} />{t('กลับขึ้นด้านบน')}</a>
         </div>
 
-        {/* 4-Column Sitemap Directory */}
-        <div className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Col 1: Property Types */}
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-400">
-              ค้นหาตามประเภท &amp; จุดเด่น
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs">
-              {TYPE_LINKS.map((item) => (
-                <li key={item.label}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleFilterClick(item.patch, item.lifestyle ?? 'all')
-                    }
-                    className="text-left text-slate-300 transition hover:text-teal-300 hover:underline cursor-pointer"
-                  >
-                    • {item.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Col 2: Bangkok Zones */}
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-400">
-              คอนโดทำเลยอดนิยม (กรุงเทพฯ)
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs">
-              {ZONE_LINKS.map((zone) => (
-                <li key={zone}>
-                  <button
-                    type="button"
-                    onClick={() => handleFilterClick({ zone })}
-                    className="text-left text-slate-300 transition hover:text-teal-300 hover:underline cursor-pointer"
-                  >
-                    • คอนโด{zone}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Col 3: Transit Stations */}
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-400">
-              คอนโดติดรถไฟฟ้า BTS / MRT
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs">
-              {TRANSIT_LINKS.map((station) => (
-                <li key={station}>
-                  <button
-                    type="button"
-                    onClick={() => handleFilterClick({ q: station })}
-                    className="text-left text-slate-300 transition hover:text-teal-300 hover:underline cursor-pointer"
-                  >
-                    • คอนโดใกล้ {station}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Col 4: Platform Menu & Newsletter */}
-          <div className="space-y-5">
-            <div>
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-teal-400">
-                เมนูหลัก CondoHub
-              </h3>
-              <ul className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeTab('browse');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="text-slate-300 hover:text-teal-300 cursor-pointer"
-                  >
-                    หน้าแรกค้นหา
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onChangeTab('packages')}
-                    className="text-slate-300 hover:text-teal-300 cursor-pointer"
-                  >
-                    แพ็กเกจ Pro/Premium
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onChangeTab('favorites')}
-                    className="text-slate-300 hover:text-teal-300 cursor-pointer"
-                  >
-                    รายการโปรด
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onChangeTab('packages')}
-                    className="text-slate-300 hover:text-teal-300 cursor-pointer"
-                  >
-                    ยิงแอดโปรโมทห้อง
-                  </button>
-                </li>
+        <div className="grid gap-x-8 gap-y-5 py-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <nav aria-label={t('เมนูท้ายเว็บ')} className="grid gap-4 sm:grid-cols-3">
+            <section>
+              <h2 className="listing-secondary font-bold text-brand-300">{t('ซื้อและเช่า')}</h2>
+              <ul className="mt-1">
+                <li><button type="button" className={linkClass} onClick={() => onApplyFilter({ type: 'sale' })}>{t('ขายคอนโด')}</button></li>
+                <li><button type="button" className={linkClass} onClick={() => onApplyFilter({ type: 'rent' })}>{t('เช่าคอนโด')}</button></li>
+                <li><button type="button" className={linkClass} onClick={() => onApplyFilter({ type: 'rent', maxPrice: '15000' })}>{t('เช่าไม่เกิน 15,000 บาท')}</button></li>
+                <li><button type="button" className={linkClass} onClick={() => onApplyFilter({}, 'pet')}>{t('คอนโดเลี้ยงสัตว์ได้')}</button></li>
               </ul>
-            </div>
+            </section>
+            <section>
+              <h2 className="listing-secondary font-bold text-brand-300">{t('ทำเลและสถานี')}</h2>
+              <ul className="mt-1">
+                <li><button type="button" className={linkClass} onClick={() => onApplyFilter({}, 'transit')}>{t('โครงการใกล้รถไฟฟ้า')}</button></li>
+              </ul>
+              <details>
+                <summary className={`${linkClass} cursor-pointer gap-1`}><ChevronDown aria-hidden="true" size={15}/>{t('ทำเลยอดนิยม')}</summary>
+                <ul className="pl-3">
+                  {AREA_LINKS.map(({ label, zone }) => <li key={zone}><button type="button" className={linkClass} onClick={() => onApplyFilter({ zone })}>{t(label)}</button></li>)}
+                </ul>
+              </details>
+            </section>
+            <section>
+              <h2 className="listing-secondary font-bold text-brand-300">{t('บริการ CondoHub')}</h2>
+              <ul className="mt-1">
+                <li><button type="button" className={linkClass} onClick={() => onChangeTab('favorites')}>{t('รายการโปรด')}</button></li>
+                <li><button type="button" className={linkClass} onClick={() => onChangeTab('packages')}>{t('แพ็กเกจสมาชิก')}</button></li>
+                <li><button type="button" className={linkClass} onClick={() => onChangeTab('ads')}>{t('ดูโฆษณาและเครดิต')}</button></li>
+              </ul>
+            </section>
+          </nav>
 
-            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-white">
-                <Mail className="h-3.5 w-3.5 text-amber-400" />
-                รับแจ้งเตือนคอนโดใหม่ราคาดี
-              </p>
-              <form onSubmit={handleNewsletter} className="mt-2.5 flex gap-1.5">
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="อีเมลของคุณ..."
-                  className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-teal-500 focus:outline-none"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="shrink-0 rounded-xl bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-500 cursor-pointer"
-                >
-                  ส่ง
-                </button>
-              </form>
-              <p className="mt-2 flex items-center gap-1 text-[10px] text-slate-400">
-                <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                คุ้มครองข้อมูลส่วนบุคคลตาม PDPA
-              </p>
+          <form noValidate onSubmit={saveEmail} aria-labelledby="newsletter-title" className="min-w-0 space-y-2 rounded-xl border border-brand-300/25 bg-brand-900/45 p-3 sm:p-4">
+            <h2 id="newsletter-title" className="listing-copy font-bold text-white">{t('ติดตามประกาศใหม่')}</h2>
+            <p id="newsletter-demo-note" className="text-sm leading-relaxed text-slate-300">{t('บันทึกอีเมลไว้บนอุปกรณ์นี้เพื่อทดลองฟอร์ม ระบบยังไม่ส่งอีเมล')}</p>
+            <label className="block text-sm font-semibold" htmlFor="footer-email">{t('อีเมลสำหรับรับข่าว')}</label>
+            <div className="flex flex-wrap gap-2">
+              <input id="footer-email" ref={emailInput} type="email" required autoComplete="email" aria-invalid={status === 'invalid'} aria-describedby={status === 'invalid' ? 'newsletter-error newsletter-demo-note' : 'newsletter-demo-note'} value={email} onChange={(event) => { setEmail(event.target.value); setStatus(null); }} className="listing-copy min-h-11 min-w-0 flex-1 basis-32 rounded-lg border border-slate-500 bg-slate-950 px-2.5 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300" />
+              <button type="submit" className="ui-motion-action min-h-11 rounded-lg bg-brand-800 px-3 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300">{t('บันทึกอีเมล')}</button>
             </div>
-          </div>
+            <p id="newsletter-error" role="alert" className={error ? 'text-sm text-slate-100' : 'sr-only'}>{error && t(error)}</p>
+            <p role="status" className={status === 'saved' ? 'text-sm text-slate-100' : 'sr-only'}>{status === 'saved' && t('บันทึกอีเมลบนอุปกรณ์นี้แล้ว')}</p>
+          </form>
         </div>
-
-        {/* Bottom Copyright */}
-        <div className="mt-8 border-t border-slate-800 pt-5 text-center text-xs text-slate-500">
-          © {new Date().getFullYear()} CondoHub — แพลตฟอร์มลงประกาศขายและปล่อยเช่าคอนโด พร้อมระบบกลาง Escrow, แชทในเว็บ, แพ็กเกจ และยิงแอด
-        </div>
+        <p className="border-t border-brand-300/20 pt-4 text-sm text-brand-200">© {copyrightYear} CondoHub</p>
       </div>
     </footer>
   );

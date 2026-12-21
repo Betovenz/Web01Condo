@@ -124,39 +124,41 @@ export function CondoCard({
           </>
         )}
 
-        {/* Top Badges */}
-        <div className="condo-card-photo-badges absolute left-3 top-3 flex flex-wrap items-center gap-1.5 pr-12">
-          <span
-            className={`rounded-lg px-2.5 py-1 text-xs font-bold shadow-sm ${
-              isSale ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
-            }`}
-          >
-            {isSale ? t("ขาย") : t("ให้เช่า")}
-          </span>
-
-          {isSpotlight && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-linear-to-r from-brand-700 to-brand-900 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
-              <Sparkles aria-hidden="true" className="h-3 w-3" />
-              {t('โฆษณาที่จ่ายเงิน')} · Spotlight
+        {/* Top Overlay Bar: Badges (left) + Action Buttons (right) */}
+        <div className="condo-card-photo-topbar absolute inset-x-2.5 top-2.5 z-10 flex items-center justify-between gap-1.5">
+          {/* Top Badges */}
+          <div className="condo-card-photo-badges flex min-w-0 flex-wrap items-center gap-1.5">
+            <span
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-bold shadow-sm ${
+                isSale ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
+              }`}
+            >
+              {isSale ? t("ขาย") : t("ให้เช่า")}
             </span>
-          )}
 
-          {isHot && (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
-              <Flame aria-hidden="true" className="h-3 w-3" />
-              {t('โฆษณาที่จ่ายเงิน')} · HOT
-            </span>
-          )}
+            {isSpotlight && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-linear-to-r from-brand-700 to-brand-900 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                <Sparkles aria-hidden="true" className="h-3 w-3 shrink-0" />
+                Spotlight
+              </span>
+            )}
 
-          {isClosed && (
-            <span className="rounded-lg bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white">
-              {isSale ? t("ขายแล้ว") : t("ปล่อยเช่าแล้ว")}
-            </span>
-          )}
-        </div>
+            {isHot && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                <Flame aria-hidden="true" className="h-3 w-3 shrink-0" />
+                HOT
+              </span>
+            )}
 
-        {/* Top-Right Floating Watermark Action Buttons (Share, Quick Chat, Compare, Favorite) */}
-        <div className="condo-card-photo-actions absolute right-2.5 top-2.5 flex items-center gap-1.5">
+            {isClosed && (
+              <span className="whitespace-nowrap rounded-lg bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-white">
+                {isSale ? t("ขายแล้ว") : t("ปล่อยเช่าแล้ว")}
+              </span>
+            )}
+          </div>
+
+          {/* Top-Right Floating Watermark Action Buttons (Share, Quick Chat, Compare, Favorite) */}
+          <div className="condo-card-photo-actions flex shrink-0 items-center gap-1.5">
           {onShare && (
             <button
               type="button"
@@ -222,6 +224,7 @@ export function CondoCard({
           >
             <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
           </button>
+          </div>
         </div>
 
         {/* Bottom station pill */}

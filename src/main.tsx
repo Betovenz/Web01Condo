@@ -34,6 +34,26 @@ if (pathname === '/typography-preview') {
   void import('./components/MobileChatDesignPreview').then(({ MobileChatDesignPreview }) => {
     root.render(<StrictMode><MobileChatDesignPreview /></StrictMode>)
   })
+} else if (pathname === '/mobile-wallet-designs') {
+  initLanguage()
+  void import('./components/MobileWalletDesignPreview').then(({ MobileWalletDesignPreview }) => {
+    root.render(<StrictMode><MobileWalletDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/ads-designs') {
+  initLanguage()
+  void import('./components/AdsDesignPreview').then(({ AdsDesignPreview }) => {
+    root.render(<StrictMode><AdsDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/my-listings-designs') {
+  initLanguage()
+  void import('./components/MyListingsDesignPreview').then(({ MyListingsDesignPreview }) => {
+    root.render(<StrictMode><MyListingsDesignPreview /></StrictMode>)
+  })
+} else if (pathname === '/profile-designs') {
+  initLanguage()
+  void import('./components/ProfileDesignPreview').then(({ ProfileDesignPreview }) => {
+    root.render(<StrictMode><ProfileDesignPreview /></StrictMode>)
+  })
 } else {
   initLanguage()
   root.render(<StrictMode><App /></StrictMode>)

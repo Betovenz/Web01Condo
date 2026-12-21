@@ -6,6 +6,7 @@ import {
   Heart,
   Plus,
   Scale,
+  Search,
   SearchX,
   ShieldAlert,
 } from 'lucide-react';
@@ -238,6 +239,9 @@ export function App() {
   const [extraFilters, setExtraFilters] = useState<ExtraFilters>(DEFAULT_EXTRA_FILTERS);
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [selectedTags, setSelectedTags] = useState<LifestyleTag[]>([]);
+  const [myQuery, setMyQuery] = useState('');
+  const [myStatusFilter, setMyStatusFilter] = useState<'all' | 'active' | 'closed'>('all');
+  const [myTypeFilter, setMyTypeFilter] = useState<'all' | 'sale' | 'rent'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const listingRequest = useRef(0);
@@ -500,9 +504,17 @@ export function App() {
 
   const displayedListings = useMemo(() => {
     if (activeTab === 'favorites') return favoriteListings;
-    if (activeTab === 'mine') return myListings;
+    if (activeTab === 'mine') {
+      const q = myQuery.trim().toLowerCase();
+      return myListings.filter((item) => {
+        if (myStatusFilter !== 'all' && item.status !== myStatusFilter) return false;
+        if (myTypeFilter !== 'all' && item.type !== myTypeFilter) return false;
+        if (q && !item.projectName.toLowerCase().includes(q) && !item.title.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
     return applyEnrichmentAndSort(listings, { prioritizeBoost: false });
-  }, [activeTab, favoriteListings, myListings, listings, applyEnrichmentAndSort]);
+  }, [activeTab, favoriteListings, myListings, myQuery, myStatusFilter, myTypeFilter, listings, applyEnrichmentAndSort]);
 
   const handleOpenPostModal = () => {
     if (!sellerId) {
@@ -1517,6 +1529,52 @@ export function App() {
                     ))}
                   </div>
                 )}
+
+                {/* Search & Status/Type Filter Bar (Design 3) */}
+                <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:p-4">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={myQuery}
+                      onChange={(e) => setMyQuery(e.target.value)}
+                      placeholder={t("ค้นหาชื่อโครงการหรือประกาศของฉัน...")}
+                      aria-label={t("ค้นหาประกาศของฉัน")}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['all', 'active', 'closed'] as const).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-pressed={myStatusFilter === status}
+                        onClick={() => setMyStatusFilter(status)}
+                        className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                          myStatusFilter === status ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {status === 'all' ? t("ทุกสถานะ") : status === 'active' ? t("เปิดอยู่") : t("ปิดแล้ว")}
+                      </button>
+                    ))}
+                    {(['all', 'sale', 'rent'] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        aria-pressed={myTypeFilter === type}
+                        onClick={() => setMyTypeFilter(type)}
+                        className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                          myTypeFilter === type ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {type === 'all' ? t("ขาย+เช่า") : type === 'sale' ? t("ขาย") : t("เช่า")}
+                      </button>
+                    ))}
+                    <span className="ml-auto text-xs font-semibold text-slate-500">
+                      {displayedListings.length} / {myListings.length} {t("รายการ")}
+                    </span>
+                  </div>
+                </div>
               </section>
             )}
 

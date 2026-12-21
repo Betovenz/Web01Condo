@@ -154,12 +154,90 @@ export function WalletView({
 
   return (
     <div className={`listing-typography min-w-0 space-y-6 ${pinnedTop === null ? '' : '[&_button]:scroll-mt-20 [&_input]:scroll-mt-20 [&_select]:scroll-mt-20'}`}>
-      <header>
+      {/* Mobile Banking Hero Card + 3 Segmented Tabs (< sm) */}
+      <section aria-label={t("สรุปยอด Wallet มือถือ")} className="space-y-3 sm:hidden">
+        <div className="rounded-2xl bg-linear-to-br from-brand-800 to-brand-950 p-4 text-white shadow-md">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-brand-100">
+              <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t("ยอดพร้อมถอนเข้าบัญชี")}
+            </span>
+            <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold">
+              {t("เครดิต")}: {creditAmount}
+            </span>
+          </div>
+          <p className="mt-1.5 text-3xl font-extrabold tabular-nums">{availableAmount}</p>
+          <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-brand-100">
+            <span>{t("รอตรวจรับ")}: <strong className="text-white">{formatBaht(heldTotal)}</strong></span>
+            <span>·</span>
+            <span>{t("รออนุมัติถอน")}: <strong className="text-white">{formatBaht(pendingTotal)}</strong></span>
+            {disputedTotal > 0 && (
+              <>
+                <span>·</span>
+                <span>{t("ข้อพิพาท")}: <strong className="text-white">{formatBaht(disputedTotal)}</strong></span>
+              </>
+            )}
+          </div>
+          <div className="mt-3.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={openWithdrawSection}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white text-xs font-bold text-brand-950 shadow-sm hover:bg-brand-50 cursor-pointer"
+            >
+              <ArrowDownToLine className="h-3.5 w-3.5" />
+              {t("ถอนเงิน")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ads')}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white/15 text-xs font-bold text-white hover:bg-white/25 cursor-pointer"
+            >
+              <Coins className="h-3.5 w-3.5" />
+              {t("เครดิตโฆษณา")}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+          <button
+            type="button"
+            aria-pressed={activeTab === 'deals'}
+            onClick={() => setActiveTab('deals')}
+            className={`rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === 'deals' ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            {t("รายการดีล")} ({escrowTxs.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'withdraw'}
+            onClick={openWithdrawSection}
+            className={`rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === 'withdraw' ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            {t("ถอนเงิน")} ({walletRequests.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'ads'}
+            onClick={() => setActiveTab('ads')}
+            className={`rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+              activeTab === 'ads' ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            {t("โฆษณา")}
+          </button>
+        </div>
+      </section>
+
+      <header className="hidden sm:block">
         <h1 className="text-2xl font-bold sm:text-3xl">{t("กระเป๋าเงิน")}</h1>
         <p className="listing-secondary mt-1 text-slate-600">{t("ติดตามเงินซื้อขายและเช่า แยกจากเครดิตโฆษณา")}</p>
       </header>
 
-      <section aria-label={t("สรุปยอด Wallet")} className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3">
+      <section aria-label={t("สรุปยอด Wallet")} className="hidden min-w-0 grid-cols-2 gap-2 sm:grid sm:gap-3 md:grid-cols-3">
         <div className="min-w-0 rounded-2xl bg-brand-900 p-2.5 text-white sm:p-5">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base"><Wallet size={16} className="shrink-0" aria-hidden="true" />{t("ยอดพร้อมถอน")}</h2>
           <p ref={availableAmountRef} className="mt-2 wrap-anywhere text-xl font-bold tabular-nums sm:text-3xl">{availableAmount}</p>
@@ -186,7 +264,7 @@ export function WalletView({
           aria-hidden="true"
           data-wallet-pinned-balances
           style={{ top: pinnedTop }}
-          className="pointer-events-none fixed inset-x-0 z-30"
+          className="pointer-events-none fixed inset-x-0 z-30 hidden sm:block"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <dl className="grid grid-cols-2 divide-x divide-slate-200 rounded-b-2xl border border-slate-200 bg-white px-1.5 py-2 shadow-md sm:max-w-md">
@@ -203,8 +281,8 @@ export function WalletView({
         </div>
       )}
 
-      {/* Category Switcher Tabs */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs">
+      {/* Category Switcher Tabs (sm+) */}
+      <div className="hidden flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs sm:flex">
         <button
           type="button"
           aria-pressed={activeTab === 'deals'}
@@ -289,7 +367,7 @@ export function WalletView({
           </div>
 
           {/* Status Filter Pills */}
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
             {(
               [
                 { id: 'all', label: 'ทุกสถานะ ({count})' },
@@ -306,7 +384,7 @@ export function WalletView({
                 type="button"
                 onClick={() => setDealStatusFilter(st.id)}
                 aria-pressed={dealStatusFilter === st.id}
-                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   dealStatusFilter === st.id
                     ? 'bg-brand-600 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -373,24 +451,28 @@ export function WalletView({
                       </p>
                     )}
 
-                    <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-3">
-                      <div>
-                        <span className="text-slate-500">{t("ยอดชำระรวม:")}</span>{' '}
-                        <strong className="text-slate-900">
+                    <dl className="mt-3 grid grid-cols-1 gap-1.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-xs sm:grid-cols-3 sm:gap-3">
+                      <div className="flex items-center justify-between sm:block">
+                        <dt className="text-slate-500">{t("ยอดชำระรวม")}</dt>
+                        <dd className="font-bold tabular-nums text-slate-900 sm:mt-0.5 sm:text-sm">
                           {formatBaht(tx.amount)}
-                        </strong>
+                        </dd>
                       </div>
-                      <div>
-                        <span className="text-slate-500">{t("ค่าธรรมเนียม:")}</span>{' '}
-                        <strong className="text-slate-900">{tx.status === 'refunded' ? '—' : formatBaht(tx.feeAmount)}</strong>
+                      <div className="flex items-center justify-between sm:block">
+                        <dt className="text-slate-500">{t("ค่าธรรมเนียม")}</dt>
+                        <dd className="font-bold tabular-nums text-slate-900 sm:mt-0.5 sm:text-sm">
+                          {tx.status === 'refunded' ? '—' : formatBaht(tx.feeAmount)}
+                        </dd>
                       </div>
-                      <div>
-                        <span className="text-slate-500">{tx.status === 'refunded' ? t("ยอดคืนผู้ซื้อ:") : t("ยอดสุทธิผู้ขาย:")}</span>{' '}
-                        <strong className="text-emerald-700">
+                      <div className="flex items-center justify-between border-t border-slate-200/80 pt-1.5 sm:block sm:border-t-0 sm:pt-0">
+                        <dt className="font-semibold text-slate-700 sm:font-normal sm:text-slate-500">
+                          {tx.status === 'refunded' ? t("ยอดคืนผู้ซื้อ") : t("ยอดสุทธิผู้ขาย")}
+                        </dt>
+                        <dd className="text-sm font-extrabold tabular-nums text-emerald-700 sm:mt-0.5">
                           {formatBaht(tx.status === 'refunded' ? tx.amount : tx.netAmount)}
-                        </strong>
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
                     {tx.note && (
                       <p className="mt-2 text-xs text-slate-500">{t("หมายเหตุ: ")}{tx.note}</p>
                     )}

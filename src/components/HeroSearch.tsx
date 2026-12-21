@@ -1,5 +1,5 @@
 import { useT } from '../i18n/language';
-import { Building2, KeyRound, LayoutGrid, MapPin, Search } from 'lucide-react';
+import { Building2, KeyRound, LayoutGrid, MapPin, Search, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ListingType } from '../types/condo';
 import { HeroLifestyleVideo } from './HeroLifestyleVideo';
@@ -25,6 +25,7 @@ export function HeroSearch({ searchQuery, listingType, onSearch, variant = 0 }: 
   const t = useT();
   const [query, setQuery] = useState(searchQuery);
   const [type, setType] = useState(listingType);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const searchId = useId();
 
   return (
@@ -32,21 +33,46 @@ export function HeroSearch({ searchQuery, listingType, onSearch, variant = 0 }: 
       <HeroLifestyleVideo />
       <div aria-hidden="true" className="home-hero-overlay absolute inset-0 -z-10" />
 
-      <div className="hero-search-content mx-auto max-w-7xl px-4 pt-9 pb-17 sm:px-6 sm:pt-14 lg:px-8">
+      <div className={`hero-search-content mx-auto max-w-7xl px-4 sm:block sm:px-6 sm:pt-14 sm:pb-17 lg:px-8 ${mobileExpanded ? 'pt-7 pb-8' : 'flex min-h-[290px] flex-col justify-between pt-7 pb-5'}`}>
         <div className="hero-search-heading min-w-0">
           <h1 className="text-2xl font-bold sm:text-4xl">{t("ค้นหาคอนโดที่ใช่")}</h1>
           <p className="listing-copy mt-2 text-slate-100">{t("ค้นหาตามชื่อโครงการ สถานีรถไฟฟ้า หรือทำเลที่คุณสนใจ")}</p>
         </div>
+
+        {!mobileExpanded && (
+          <button
+            type="button"
+            onClick={() => setMobileExpanded(true)}
+            className="mt-6 flex h-12 w-full items-center gap-2.5 rounded-full bg-white px-4 text-left text-sm font-semibold text-slate-500 shadow-xl sm:hidden cursor-pointer"
+          >
+            <Search className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+            <span className="truncate">{query || t("ค้นหาโครงการ, BTS, ทำเล...")}</span>
+          </button>
+        )}
 
         <form
           role="search"
           aria-label={t("ค้นหาคอนโด")}
           onSubmit={(event) => {
             event.preventDefault();
+            setMobileExpanded(false);
             onSearch(query.trim(), type);
           }}
-          className="hero-search-form mt-5 max-w-2xl min-w-0 rounded-2xl border border-white/20 bg-white p-3 text-slate-900 shadow-xl sm:p-4"
+          className={`hero-search-form mt-5 max-w-2xl min-w-0 rounded-2xl border border-white/20 bg-white p-3 text-slate-900 shadow-xl sm:block sm:p-4 ${mobileExpanded ? 'block' : 'hidden'}`}
         >
+          {mobileExpanded && (
+            <div className="mb-2 flex items-center justify-between sm:hidden">
+              <span className="text-xs font-bold text-slate-700">{t("ค้นหาคอนโด")}</span>
+              <button
+                type="button"
+                aria-label={t("ปิดช่องค้นหา")}
+                onClick={() => setMobileExpanded(false)}
+                className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
           {variant === 3 && <p className="hero-form-title text-xl font-extrabold">{t('ค้นหาประกาศ')}</p>}
           {variant !== 4 && <div role="group" aria-label={t("ประเภทประกาศ")} className="hero-search-types mb-3 grid grid-cols-3 gap-1 rounded-xl bg-brand-50 p-1">
             {searchTypes.map(({ id, label, icon: Icon }) => (

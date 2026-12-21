@@ -6,6 +6,7 @@ import {
   Heart,
   Home,
   ListChecks,
+  Menu,
   MessageSquare,
   MoreHorizontal,
   Plus,
@@ -58,11 +59,14 @@ export function Navbar({
 }: NavbarProps) {
   const t = useT();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState<'hover' | 'desktop' | 'mobile' | null>(null);
   const desktopMore = useRef<HTMLDetailsElement>(null);
   const desktopMoreTrigger = useRef<HTMLElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const morePanel = useRef<HTMLDivElement>(null);
+  const mobileActionsAnchor = useRef<HTMLDivElement>(null);
+  const mobileActionsButton = useRef<HTMLButtonElement>(null);
   const quickSearchAnchor = useRef<HTMLDivElement>(null);
   const quickSearchTrigger = useRef<HTMLButtonElement>(null);
   const quickSearchPanel = useRef<HTMLDivElement>(null);
@@ -82,6 +86,33 @@ export function Navbar({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isMoreOpen]);
+
+  useEffect(() => {
+    if (!isMobileActionsOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (!mobileActionsAnchor.current?.contains(event.target)) {
+        setIsMobileActionsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setIsMobileActionsOpen(false);
+      mobileActionsButton.current?.focus();
+    };
+    const smUp = window.matchMedia('(min-width: 40rem)');
+    const closeOnSmUp = () => {
+      if (smUp.matches) setIsMobileActionsOpen(false);
+    };
+    smUp.addEventListener('change', closeOnSmUp);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      smUp.removeEventListener('change', closeOnSmUp);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMobileActionsOpen]);
 
   useEffect(() => {
     if (!quickSearch) return;
@@ -117,6 +148,7 @@ export function Navbar({
     if (desktopMore.current) desktopMore.current.open = false;
     onChangeTab(tab);
     setIsMoreOpen(false);
+    setIsMobileActionsOpen(false);
     setQuickSearch(null);
   };
 
@@ -149,7 +181,7 @@ export function Navbar({
   return (
     <>
       <header id="site-header" className={`sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur-md ${useListingType ? 'listing-typography' : ''}`}>
-        <div className="mx-auto flex min-h-[57px] max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:px-4 lg:gap-x-3 lg:px-5">
+        <div className="mx-auto flex min-h-[57px] max-w-7xl items-center justify-between gap-x-2 px-3 py-2 sm:px-4 lg:gap-x-3 lg:px-5">
           {/* Brand */}
           <button
             type="button"
@@ -309,8 +341,8 @@ export function Navbar({
             </details>
           </nav>
 
-          {/* Right Actions: Language Toggle, Auth & Post */}
-          <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:gap-2 lg:shrink-0 lg:flex-nowrap">
+          {/* Right Actions: Language Toggle, Auth & Post (Desktop/Tablet sm+) */}
+          <div className="hidden max-w-full items-center gap-1.5 sm:flex sm:gap-2 lg:shrink-0 lg:flex-nowrap">
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
               <button
                 type="button"
@@ -369,6 +401,96 @@ export function Navbar({
               <span className="hidden sm:inline">{t("ลงประกาศฟรี")}</span>
               <span className="sm:hidden">{t("ลงประกาศ")}</span>
             </button>
+          </div>
+
+          {/* Mobile Hamburger Menu (< sm) */}
+          <div ref={mobileActionsAnchor} className="relative sm:hidden">
+            <button
+              ref={mobileActionsButton}
+              type="button"
+              onClick={() => setIsMobileActionsOpen((prev) => !prev)}
+              aria-expanded={isMobileActionsOpen}
+              aria-controls={isMobileActionsOpen ? 'mobile-header-menu' : undefined}
+              aria-label={isMobileActionsOpen ? t('ปิดเมนู') : t('เปิดเมนู')}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+            >
+              {isMobileActionsOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+
+            {isMobileActionsOpen && (
+              <div
+                id="mobile-header-menu"
+                className="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+              >
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500">{t('ภาษา')}</span>
+                    <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setUiLang('th')}
+                        aria-label="ภาษาไทย"
+                        lang="th"
+                        aria-pressed={lang === 'th'}
+                        className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${lang === 'th' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        TH
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUiLang('en')}
+                        aria-label="English"
+                        lang="en"
+                        aria-pressed={lang === 'en'}
+                        className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${lang === 'en' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        EN
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileActionsOpen(false);
+                      onOpenAuthModal();
+                    }}
+                    aria-haspopup="dialog"
+                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+                  >
+                    <UserCircle2 className="h-4 w-4 shrink-0 text-brand-600" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {currentUser ? currentUser.username : t('หน้าตัวอย่างแต่ละแพ็คเกต')}
+                    </span>
+                    {currentUser && (
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                          currentUser.tier === 'premium'
+                            ? 'bg-purple-600 text-white'
+                            : currentUser.tier === 'pro'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {currentUser.tier}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileActionsOpen(false);
+                      onOpenPostModal();
+                    }}
+                    className="ui-motion-action flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700 cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>{t("ลงประกาศฟรี")}</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         {quickSearch === 'mobile' && quickSearchMenu}

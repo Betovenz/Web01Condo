@@ -87,7 +87,7 @@ export function FloatingChatWidget({
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label={t("แชทคุยด่วน")}
-        className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-brand-600 text-xs font-bold text-white shadow-xl shadow-brand-900/25 transition-all hover:scale-[1.02] hover:bg-brand-700 cursor-pointer sm:h-auto sm:w-auto sm:px-4 sm:py-3 sm:text-sm lg:bottom-5 lg:right-5 lg:z-40"
+        className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 hidden h-11 w-11 items-center justify-center gap-2 rounded-full bg-brand-600 text-xs font-bold text-white shadow-xl shadow-brand-900/25 transition-all hover:scale-[1.02] hover:bg-brand-700 cursor-pointer sm:h-auto sm:w-auto sm:px-4 sm:py-3 sm:text-sm lg:bottom-5 lg:right-5 lg:z-40 lg:flex"
       >
         <MessageSquare className="h-5 w-5" />
         <span className="hidden sm:inline">{t("แชทคุยด่วน")}</span>
